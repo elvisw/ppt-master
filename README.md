@@ -200,7 +200,7 @@ Windows requires a few extra steps (PATH setup, execution policy, etc.). We wrot
 
 **📖 [Windows Installation Guide](./docs/windows-installation.md)** — from zero to a working presentation in 10 minutes.
 
-Quick version: download Python from [python.org](https://www.python.org/downloads/) → **check "Add to PATH"** during install → done; dependencies are installed in Step 3.
+Quick version: download standard 64-bit (x64) Python 3.10–3.14 from [python.org](https://www.python.org/downloads/) (on Windows 11 on ARM, still use x64 or a dedicated x64 venv — see the guide above) → **check "Add to PATH"** during install → done; dependencies are installed in Step 3.
 </details>
 
 <details>
@@ -266,7 +266,7 @@ Then install dependencies:
 pip install -r requirements.txt
 ```
 
-**Option B — Download ZIP** (no Git required; best for a quick trial): click **Code → Download ZIP** on the [GitHub page](https://github.com/hugohe3/ppt-master), then unzip, and install dependencies with `pip install -r requirements.txt`. A ZIP has no Git history, so it can't `git pull` — see Updating Later. If that download is too large or fails, grab the skill-only package `ppt-master-skill-*.zip` (~23 MB, fully functional but without the bundled example decks) from the [Releases](https://github.com/hugohe3/ppt-master/releases) page instead.
+**Option B — Download ZIP** (no Git required; best for a quick trial): click **Code → Download ZIP** on the [GitHub page](https://github.com/hugohe3/ppt-master), then unzip, and install dependencies with `pip install -r requirements.txt`. A ZIP has no Git history, so it can't `git pull` — see Updating Later. If that download is too large or fails, grab the skill-only package `ppt-master-skill-*.zip` (~23 MB, fully functional skill files only) from the [Releases](https://github.com/hugohe3/ppt-master/releases) page instead. For a manual single-directory install into an agent's `skills/` folder, copy the inner `ppt-master/skills/ppt-master/` directory (not the outer archive root) — see [Getting Started](./docs/getting-started.md#manual-single-directory-skill-install).
 
 #### Updating Later
 

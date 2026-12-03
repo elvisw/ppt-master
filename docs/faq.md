@@ -73,18 +73,27 @@ uvx ppt-master update-repo
 
 If the folder is not a Git clone, the script will tell you how to migrate a ZIP install.
 
-## Q: The repo is over 1 GB and my skills tool fails to download it — can I get just the skill?
+## Q: The full repo is much larger than the skill itself — can I get just the skill?
 
-Yes. The full repository is large (Git history plus bundled example decks and their assets), and that size is baked into the history — it can't be trimmed without breaking the many existing forks. If you only want the skill and not the full repo, use a lightweight path instead:
+Yes. A full clone includes Git history and repository documentation assets alongside the skill itself. If you only want the skill and not the full repo, use a lightweight path instead:
 
 - **Marketplace CLI**: `npx skills add hugohe3/ppt-master` or Claude Code's `/plugin install` fetch the skill files only (see the [Set Up section of the README](../README.md#3-set-up)).
-- **Manual download**: grab `ppt-master-skill-*.zip` from the [Releases](https://github.com/hugohe3/ppt-master/releases) page — the skill files only (~23 MB), no full-repo clone.
+- **Manual download**: grab `ppt-master-skill-*.zip` from the [Releases](https://github.com/hugohe3/ppt-master/releases) page — the skill files only (~23 MB), no full-repo clone. After extracting with your OS archive tool, copy the inner `ppt-master/skills/ppt-master/` directory (which directly contains `SKILL.md`), not the outer `ppt-master/` folder, into your agent's `skills/` directory.
 
 For either skill-only path, locate the installed skill directory that contains `SKILL.md` and `requirements.txt`, then run `python3 -m pip install -r "<installed-skill-dir>/requirements.txt"` so the post-processing scripts work.
 
 Neither path carries a `.git` directory, so `git describe` cannot report the version. The installed release is recorded in the `metadata.version` field of the skill's own `SKILL.md` frontmatter.
 
 For users in mainland China who cannot reach GitHub reliably, the complete repository is also mirrored on [AtomGit](https://atomgit.com/hugohe3/ppt-master); clone it or download its ZIP there.
+
+## Q: Why wasn't PPT Master discovered (or why is `workflows/routing.md` missing) after I placed it in my agent's `skills/` directory?
+
+Two common manual-install mistakes cause this:
+
+- **The full repository or outer ZIP folder was placed in `skills/`**: the repository root is a workspace checkout (`AGENTS.md` / `CLAUDE.md`, `docs/`, `projects/`), and the self-contained skill lives inside `skills/ppt-master/`. Loaders expecting `<skill-dir>/SKILL.md` directly will skip it, while `.git/` and non-skill workspace files are pulled into `skills/` (and `git sparse-checkout` inside `skills/` still keeps `.git/` and the nested path).
+- **Incomplete copy**: asking an agent to copy files piecemeal can drop whole subdirectories such as `workflows/`.
+
+Remove or move aside the broken `<agent-skills-dir>/ppt-master/` folder, then reinstall using a clean single-directory layout (extracting `ppt-master/skills/ppt-master/` from `ppt-master-skill-*.zip` with OS tools, or linking only `<repo-root>/skills/ppt-master` from an external clone). Verify that `<agent-skills-dir>/ppt-master/SKILL.md` and `<agent-skills-dir>/ppt-master/workflows/routing.md` both exist directly inside the folder with no `.git` directory, then install dependencies from `<agent-skills-dir>/ppt-master/requirements.txt`. Step-by-step instructions → [Getting Started: Manual single-directory skill install](./getting-started.md#manual-single-directory-skill-install).
 
 ## Q: I installed from a skill marketplace. What prerequisites and working directory do I need?
 
@@ -101,6 +110,30 @@ python3 -c "import pptx; import fitz; print('All core dependencies OK')"
 ```
 
 Then ask the agent for a three-slide "Hello World" deck in Quick mode, with no source file. The import command checks the core Python packages; the Quick run checks project initialization, SVG authoring, validation, and export together. Success means a PPTX appears in the active project's `exports/` directory and the file opens in a presentation application. See the [Windows installation smoke test](./windows-installation.md) and the [Quick profile](../skills/ppt-master/workflows/profiles/quick-generate.md).
+
+## Q: Can I install the dependencies in a Python virtual environment?
+
+Yes. PPT Master declares its dependencies in `requirements.txt` and does not manage a built-in virtual environment, so you can install into your default Python if you don't need isolation, or use a standard `venv` whenever it fits better — especially when:
+
+- **macOS (Homebrew) or Linux (Debian/Ubuntu) blocks global `pip install`** with `error: externally-managed-environment` (PEP 668);
+- **Windows 11 on ARM** already has a native ARM64 Python installed and you want a dedicated standard x64 Python 3.10–3.14 environment for PPT Master (see [Windows Installation Guide](./windows-installation.md#pip-install-fails-building-a-package-from-source));
+- **You want project isolation** without modifying your system Python.
+
+Create the environment and install with its own `python` (replace `requirements.txt` with `"<installed-skill-dir>/requirements.txt"` for skill-only installs):
+
+```bash
+# macOS / Linux
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+```powershell
+# Windows (PowerShell)
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+You do **not** need to activate the virtual environment before launching your agent (including desktop apps). Agents invoke scripts via shell commands, so simply point the agent to the full path of the venv interpreter — `<venv>/bin/python` on macOS/Linux or `<venv>\Scripts\python.exe` on Windows — either at the start of a chat or in your working folder's `CLAUDE.md` / `AGENTS.md` (for example: "Run all PPT Master scripts with `/path/to/.venv/bin/python`"). If you update a Git clone with `update_repo.py`, run `update_repo.py` with that same interpreter so dependency syncs stay inside the virtual environment.
 
 ## Q: Do I need to create `projects/<name>` manually, and which `exports/` contains my deck?
 
