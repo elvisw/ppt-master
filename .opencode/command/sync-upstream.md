@@ -675,6 +675,18 @@ python skills/ppt-master/scripts/check_cli_sync.py
    - `COMMAND_DESCRIPTIONS` 字典中添加一行中文描述
 3. 重新运行检测脚本确认同步
 
+**类 A 确定性豁免（必须遵守）**：两个 `cli.py` 是受保护文件，只有 strict sync merge
+内的确定性新增会被 trusted checker 放行。因此：
+- 只能**新增** `COMMANDS` / `COMMAND_DESCRIPTIONS` 条目；既有键、既有值、既有描述和
+  文件其余 AST 必须原样保留，不得修改既有条目或重排/改写其他内容。
+- 两个 `cli.py` 的新增条目必须**逐字一致**（键和值都相同）。
+- `COMMANDS` 的新增值必须逐字等于脚本相对 `skills/ppt-master/scripts/` 的路径
+  （例如 `spec_review/server.py`），且必须属于本次上游新增、带 `def main` 的脚本。
+- 新增描述必须非空；新命令名不得与既有 `COMMANDS` 或 `ALIASES` 冲突。
+- kebab-case 推导只是行为提示，检查器不校验命名风格。
+上游删除或重命名入口脚本、或需要改动既有条目时，确定性豁免无法覆盖：立即停止并
+报告维护流处理，不要绕过 protected 门禁。
+
 **kebab-case 命名示例：**
 
 | 脚本文件 | 命令名 |

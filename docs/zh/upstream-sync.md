@@ -62,6 +62,22 @@ schedule 和 workflow_dispatch 共用相同的两 job 路径：
 或 merge 之后继续改动该路径仍按原文案 fail-closed。见
 `docs/superpowers/specs/2026-12-03-sync-upstream-protected-carry-design.md`。
 
+类 A（受保护 `cli.py` 的确定性映射）同样只在 strict sync merge 内放行：上游在
+`skills/ppt-master/scripts/` 下新增带 `def main` 的入口脚本时，sync merge 可在两个受保护
+`cli.py` 中新增 `COMMANDS` / `COMMAND_DESCRIPTIONS` 条目。检查器从不可变 Git 对象重新推导
+豁免，判定为：只增不改（既有键/值/描述与文件其余 AST 原样保留）、两个 `cli.py` 的
+`COMMANDS` 增量逐字一致、新增值逐字等于脚本相对 `scripts/` 的 POSIX 路径且属于本次上游
+新增脚本、新增描述非空、新键不与既有 `COMMANDS`/`ALIASES` 冲突。上游删除或重命名带
+`def main` 的脚本、候选在闭集之外改动 `cli.py`、或非 strict merge commit 触及时仍
+fail-closed；kebab-case 命名推导只是工作流提示，检查器不把它当契约。见
+`docs/superpowers/specs/2026-09-22-sync-deterministic-exemption-design.md`。
+
+**Actions 事件策略前置条件（必须保留）**：GitHub 自 2026-12-02 起对公开仓库默认封锁
+`pull_request_target` 事件。仓库需要一条仅放行 `.github/workflows/check-upstream-ancestry.yml`
+的 Actions 事件策略（Settings → Actions → General，历史上为策略 id 19865）。该策略被删除或
+收紧时，`Check Upstream Ancestry` 在 PR 上会直接 `startup_failure`，required check 无法满足，
+所有 PR 都会被永久阻断；重新创建同一窄策略即可恢复（PR #151 的同步 PR 已验证不带标签仍通过）。
+
 独立 `opencode.yml` 保持原有触发和授权者 guard，action 固定为
 `anomalyco/opencode/github@a3b97d9090ccf4aa9ac32268486283e3131e36b4`；只保留 checkout 所需
 `contents: read` 与 OIDC 所需 `id-token: write`，不把它混入同步模型 job。
@@ -123,6 +139,7 @@ foreign HEAD 或 ignored/untracked marker 会保留现场并停止。
 | 工作流文件 | 触发 | 功能 |
 |-----------|------|------|
 | `sync-upstream.yml` | schedule / workflow_dispatch（仅 main） | 两 job 隔离模型与凭据；trusted job 推唯一分支并创建 PR |
+| `check-upstream-ancestry.yml` | `pull_request_target`（required check） | strict 双父 merge、ancestry、marker、protected 与 content boundary 门禁 |
 | `auto-tag.yml` | 成功的 `Check UVX Migration` `workflow_run` | 精确 SHA 全门禁 + 自动推送 exact tag（release SHA 只需仍在 main 历史中） |
 | `publish-pypi.yml` | tag push `v*` / manual recovery | 精确 SHA 全门禁 + 无 OIDC 构建 + 静态 artifact 验证 + PyPI 发布 |
 | `opencode.yml` | issue_comment `/oc` | 通用 OpenCode Agent 入口 |
@@ -349,4 +366,5 @@ runner 重新核对完整 artifact 文件集合和摘要，再调用 `uv publish
 | `skills/ppt-master/scripts/check_uvx_repository.py` | 基于 git ls-files 的只读 repository-wide UVX scanner |
 | `docs/superpowers/specs/2026-06-08-uvx-refactor-design.md` | uvx 改造设计文档 |
 | `docs/superpowers/specs/2026-12-03-sync-upstream-protected-carry-design.md` | 上游携带式受保护路径豁免（sync merge 原样携带 target 条目） |
+| `docs/superpowers/specs/2026-09-22-sync-deterministic-exemption-design.md` | 类 A 确定性豁免（受保护 cli.py 的上游新增命令映射） |
 | `docs/superpowers/2026-06-08-uvx-refactor-final.md` | uvx 改造最终笔记 |
