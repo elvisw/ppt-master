@@ -72,6 +72,13 @@ schedule 和 workflow_dispatch 共用相同的两 job 路径：
 fail-closed；kebab-case 命名推导只是工作流提示，检查器不把它当契约。见
 `docs/superpowers/specs/2026-09-22-sync-deterministic-exemption-design.md`。
 
+谓词 B（`.md` 文档确定性渲染）在非 overlay、非 diverged 的 `.md` 路径上放行"上游内容 + uvx 改写"：
+trusted checker 用 `check_uvx_repository.render_document()` 从上游 target 字节重新计算期望内容，
+merge 必须逐字节相等，否则报 `does not carry the deterministic document rendering for the
+non-overlay path`。allowlist 路径、protected 路径、diverged 与 overlay 路径不适用本豁免。候选
+工作流用 `auto_fix_uvx.py`（同一渲染器）适配，不得手写正则。见
+`docs/superpowers/specs/2026-12-03-sync-document-render-exemption-design.md`。
+
 **Actions 事件策略前置条件（必须保留）**：GitHub 自 2026-12-02 起对公开仓库默认封锁
 `pull_request_target` 事件。仓库需要一条仅放行 `.github/workflows/check-upstream-ancestry.yml`
 的 Actions 事件策略（Settings → Actions → General，历史上为策略 id 19865）。该策略被删除或
@@ -367,4 +374,5 @@ runner 重新核对完整 artifact 文件集合和摘要，再调用 `uv publish
 | `docs/superpowers/specs/2026-06-08-uvx-refactor-design.md` | uvx 改造设计文档 |
 | `docs/superpowers/specs/2026-12-03-sync-upstream-protected-carry-design.md` | 上游携带式受保护路径豁免（sync merge 原样携带 target 条目） |
 | `docs/superpowers/specs/2026-09-22-sync-deterministic-exemption-design.md` | 类 A 确定性豁免（受保护 cli.py 的上游新增命令映射） |
+| `docs/superpowers/specs/2026-12-03-sync-document-render-exemption-design.md` | 谓词 B 确定性文档渲染（.md 的 uvx 改写豁免） |
 | `docs/superpowers/2026-06-08-uvx-refactor-final.md` | uvx 改造最终笔记 |

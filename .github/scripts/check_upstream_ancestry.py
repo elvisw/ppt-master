@@ -21,11 +21,13 @@ from __future__ import annotations
 import argparse
 import ast
 import copy
+import importlib.util
 import json
 import re
 import subprocess
 import sys
 import tomllib
+import types
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -402,6 +404,81 @@ def _upstream_changed_paths(
     return _changed_paths(repo, upstream_base, target, label="upstream"), upstream_base
 
 
+# Predicate B: deterministic document rendering.  A non-overlay `.md` path may
+# differ from the upstream target only by the exact uvx rendering the trusted
+# repository scanner derives from the same immutable bytes.
+DOCUMENT_RENDERER_PATH = "skills/ppt-master/scripts/check_uvx_repository.py"
+
+
+def _load_document_renderer(repo: Path, first_parent: str):
+    """Load the trusted renderer from the immutable first-parent blob."""
+    entry = _read_path_entry(repo, first_parent, DOCUMENT_RENDERER_PATH, "trusted renderer")
+    if entry is None or entry.object_type != "blob":
+        return None
+    source = _read_blob(repo, first_parent, DOCUMENT_RENDERER_PATH, "trusted renderer")
+    try:
+        code = compile(source, DOCUMENT_RENDERER_PATH, "exec")
+    except (SyntaxError, ValueError):
+        return None
+    module = types.ModuleType("trusted_document_renderer")
+    module.__file__ = DOCUMENT_RENDERER_PATH
+    sys.modules["trusted_document_renderer"] = module
+    exec(code, module.__dict__)  # noqa: S102 - trusted first-parent blob
+    return module
+
+
+def _renderable_document_path(path: str, renderer) -> bool:
+    """Return whether predicate B owns one changed path."""
+    if not path.endswith(".md"):
+        return False
+    if path in PROTECTED_PATHS or path.startswith(".github/"):
+        return False
+    if renderer is None:
+        return False
+    return not renderer.allowed_rules_for_path(path)
+
+
+def _merge_cli_commands(repo: Path, merge_commit: str) -> dict[str, str] | None:
+    """Read the deterministic command mapping from the sync merge itself."""
+    entry = _read_path_entry(repo, merge_commit, "cli.py", "merge CLI mapping")
+    if entry is None or entry.object_type != "blob":
+        return None
+    module = _parse_module(
+        _read_blob(repo, merge_commit, "cli.py", "merge CLI mapping"), "cli.py"
+    )
+    try:
+        return _literal_string_mapping(module, "COMMANDS", "merge CLI mapping")
+    except CheckError:
+        return None
+
+
+def _rendered_document_blob(
+    repo: Path,
+    merge_commit: str,
+    target: str,
+    path: str,
+    renderer,
+) -> bytes | None:
+    """Recompute the exact document bytes the sync merge must carry."""
+    commands = _merge_cli_commands(repo, merge_commit)
+    if commands is None:
+        return None
+    target_bytes = _read_blob(repo, target, path, "upstream document")
+    try:
+        text = target_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise CheckError(f"The upstream document {path} is not valid UTF-8") from exc
+    try:
+        rendered = renderer.render_document(
+            text, path, renderer.build_script_to_command(commands)
+        )
+    except renderer.ScannerError as exc:
+        raise CheckError(
+            f"The deterministic document rendering for {path} is unavailable: {exc}"
+        ) from exc
+    return rendered.encode("utf-8")
+
+
 def _verify_content_boundary(
     repo: Path,
     merge_commit: str,
@@ -418,6 +495,7 @@ def _verify_content_boundary(
     merge_tree = _tree_snapshot(repo, merge_commit, "sync merge")
     target_tree = _tree_snapshot(repo, target, "upstream target")
     first_tree = _tree_snapshot(repo, first_parent, "fork base")
+    renderer = None
     for path in changed:
         merge_entry = merge_tree.get(path)
         target_entry = target_tree.get(path)
@@ -437,6 +515,21 @@ def _verify_content_boundary(
                     )
                 continue
             if merge_entry != target_entry:
+                if renderer is None:
+                    renderer = _load_document_renderer(repo, first_parent)
+                if _renderable_document_path(path, renderer):
+                    expected = _rendered_document_blob(
+                        repo, merge_commit, target, path, renderer
+                    )
+                    merge_blob = _read_blob(
+                        repo, merge_commit, path, "sync merge document"
+                    )
+                    if expected is not None and merge_blob == expected:
+                        continue
+                    raise CheckError(
+                        "The sync merge does not carry the deterministic document "
+                        f"rendering for the non-overlay path {path}"
+                    )
                 raise CheckError(
                     f"The sync merge does not carry the upstream content for the non-overlay path {path}"
                 )

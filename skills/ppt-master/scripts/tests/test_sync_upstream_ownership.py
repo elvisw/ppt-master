@@ -80,14 +80,27 @@ class SyncUpstreamOwnershipTests(unittest.TestCase):
             raise AssertionError("Step 1 state block not found")
         cls.step1 = textwrap.dedent(step1_match.group(1))
 
-        step2_match = re.search(
-            r"### Step 2: 合并上游\n\s*```bash\n(.*?)\n\s*```",
-            cls.command_text,
+        step2_section = cls.command_text.split("### Step 2: 合并上游", 1)[1]
+        step2_section = step2_section.split("### Step 3:", 1)[0]
+        step2_blocks = re.findall(
+            r"\n\s*```bash\n(.*?)\n\s*```",
+            step2_section,
             re.DOTALL,
         )
-        if step2_match is None:
+        step2_block = next(
+            (block for block in step2_blocks if "SYNC_EXPECTED_STATE" in block),
+            None,
+        )
+        if step2_block is None:
             raise AssertionError("Step 2 block not found")
-        cls.step2 = textwrap.dedent(step2_match.group(1))
+        cls.step2 = textwrap.dedent(step2_block)
+        preflight_block = next(
+            (block for block in step2_blocks if "Preflight OK" in block),
+            None,
+        )
+        if preflight_block is None:
+            raise AssertionError("Step 2 preflight block not found")
+        cls.preflight = textwrap.dedent(preflight_block)
 
         step4e_section = cls.command_text.split("#### 4e. 提交前门禁", 1)[1]
         step4e_blocks = re.findall(
@@ -119,6 +132,78 @@ class SyncUpstreamOwnershipTests(unittest.TestCase):
             for step in steps
             if step.get("name") == "Verify untrusted candidate with trusted helper"
         )
+
+    def _preflight_repo(self, root: Path, mutate) -> tuple[Path, str]:
+        repo = root / "repo"
+        repo.mkdir()
+        run_git(repo, "init", "-b", "main")
+        run_git(repo, "config", "user.name", "Sandbox User")
+        run_git(repo, "config", "user.email", "sandbox@example.invalid")
+        (repo / "cli.py").write_text(
+            'COMMANDS = {\n'
+            '    "project": "project_manager.py",\n'
+            '    "legacy-cmd": "legacy_cmd.py",\n'
+            '}\n'
+            'ALIASES = {}\n',
+            encoding="utf-8",
+        )
+        scripts = repo / "skills" / "ppt-master" / "scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "legacy_cmd.py").write_text("def main():\n    return 0\n", encoding="utf-8")
+        (repo / "docs").mkdir()
+        (repo / "docs" / "guide.md").write_text("guide\n", encoding="utf-8")
+        run_git(repo, "add", ".")
+        run_git(repo, "commit", "-m", "base")
+        run_git(repo, "checkout", "-b", "upstream-branch")
+        mutate(repo)
+        run_git(repo, "add", "-A")
+        run_git(repo, "commit", "-m", "upstream change")
+        target = run_git(repo, "rev-parse", "HEAD").stdout.decode().strip()
+        state = repo / ".git" / "ppt-master-sync"
+        state.mkdir()
+        (state / "expected-upstream-sha").write_text(target + "\n", encoding="utf-8")
+        run_git(repo, "checkout", "main")
+        return repo, target
+
+    def test_preflight_aborts_when_upstream_deletes_a_mapped_script(self) -> None:
+        def mutate(repo: Path) -> None:
+            run_git(repo, "rm", "-q", "skills/ppt-master/scripts/legacy_cmd.py")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, _ = self._preflight_repo(Path(temporary), mutate)
+            result = run_bash(self.preflight, repo)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("ABORT", result.stderr)
+
+    def test_preflight_passes_for_non_diverged_document_changes(self) -> None:
+        def mutate(repo: Path) -> None:
+            (repo / "docs" / "guide.md").write_text(
+                "Run `python3 skills/ppt-master/scripts/legacy_cmd.py`.\n",
+                encoding="utf-8",
+            )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, _ = self._preflight_repo(Path(temporary), mutate)
+            result = run_bash(self.preflight, repo)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Preflight OK", result.stdout)
+
+    def test_preflight_aborts_for_diverged_document_without_overlay(self) -> None:
+        def mutate(repo: Path) -> None:
+            (repo / "docs" / "guide.md").write_text(
+                "Upstream: `python3 skills/ppt-master/scripts/legacy_cmd.py`.\n",
+                encoding="utf-8",
+            )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, _ = self._preflight_repo(Path(temporary), mutate)
+            # Fork side also changed the same document since the upstream base.
+            (repo / "docs" / "guide.md").write_text("Fork local guide\n", encoding="utf-8")
+            run_git(repo, "add", ".")
+            run_git(repo, "commit", "-m", "fork document change")
+            result = run_bash(self.preflight, repo)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("diverged document", result.stderr)
 
     def _new_repo(
         self,

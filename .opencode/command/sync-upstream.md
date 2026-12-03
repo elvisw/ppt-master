@@ -167,6 +167,64 @@ echo "Persisted expected upstream SHA in Git-internal state"
 
 ### Step 2: 合并上游
 
+进入本步后先执行下面的**只读预检**；它只读 Git 对象与 overlay 策略文件，不修改工作区。命中任一
+ABORT 条件时立即停止（不要 merge、不要产出 candidate、不要进入重跑循环），按提示走维护流；
+预检通过后才继续执行本步的合并脚本。
+
+```bash
+# --- 合并前只读预检（§2 abort 指引）：命中即停止 ---
+if ! SYNC_STATE_DIR=$(git rev-parse --git-path ppt-master-sync); then
+  echo "ABORT: unable to resolve the Git-internal sync state directory" >&2
+  exit 1
+fi
+if ! TARGET_SHA=$(tr -d '\r\n' < "$SYNC_STATE_DIR/expected-upstream-sha"); then
+  echo "ABORT: expected upstream target state is missing; rerun Step 1" >&2
+  exit 1
+fi
+if ! UPSTREAM_BASE=$(git merge-base HEAD "$TARGET_SHA"); then
+  echo "ABORT: unable to compute the upstream base" >&2
+  exit 1
+fi
+ABORT=0
+while IFS=$'\t' read -r status path; do
+  [ "$status" = "D" ] || continue
+  case "$path" in skills/ppt-master/scripts/*.py) ;; *) continue ;; esac
+  relative=${path#skills/ppt-master/scripts/}
+  if grep -Fq "\"$relative\"" cli.py 2>/dev/null; then
+    echo "ABORT: upstream deletes or renames the mapped command script $path" >&2
+    echo "       Class-A mapping only adds entries; use the maintenance flow." >&2
+    ABORT=1
+  fi
+done < <(git diff --name-status --no-renames "$UPSTREAM_BASE" "$TARGET_SHA")
+UPSTREAM_CHANGED=$(git diff --name-only --no-renames "$UPSTREAM_BASE" "$TARGET_SHA")
+FORK_CHANGED=$(git diff --name-only --no-renames "$UPSTREAM_BASE" HEAD)
+while IFS= read -r path; do
+  [ -n "$path" ] || continue
+  case "$path" in *.md) ;; *) continue ;; esac
+  case "$path" in .github/*) continue ;; esac
+  case "$path" in
+    .opencode/command/sync-upstream.md|docs/zh/upstream-sync.md|docs/rules/code-style.md|docs/windows-installation.md|docs/superpowers/plans/2026-06-08-uvx-refactor.md|docs/superpowers/plans/2026-08-03-test-report-fixes.md|docs/superpowers/plans/2026-09-10-sync-upstream-ancestry.md|docs/superpowers/specs/2026-06-08-uvx-refactor-design.md)
+      continue ;;
+  esac
+  if awk -v p="$path" 'NF >= 2 && $1 == p { found = 1 } END { exit !found }' \
+      .github/upstream-overlay-paths.txt; then
+    continue
+  fi
+  if git show "$TARGET_SHA:$path" 2>/dev/null |
+      grep -Eiq 'python(3(\.[0-9]+)?)?(\.exe)?[[:space:]]+((\./)*(\$\{SKILL_DIR\}/|skills/ppt-master/|scripts/))'; then
+    echo "ABORT: diverged document $path needs uvx rendering but has no overlay entry." >&2
+    echo "       Predicate B only covers non-diverged paths; add an overlay entry via maintenance flow." >&2
+    ABORT=1
+  fi
+done < <(comm -12 <(printf '%s\n' "$UPSTREAM_CHANGED" | sort -u) <(printf '%s\n' "$FORK_CHANGED" | sort -u))
+if [ "$ABORT" -ne 0 ]; then
+  echo "Preflight aborted before merge; no candidate was produced." >&2
+  exit 1
+fi
+echo "Preflight OK: no deterministic-exemption deadlock detected."
+```
+
+
 ```bash
 if ! SYNC_STATE_DIR=$(git rev-parse --git-path ppt-master-sync); then
   echo "Unable to resolve the Git-internal sync state directory" >&2
@@ -701,79 +759,22 @@ python skills/ppt-master/scripts/check_cli_sync.py
 
 ---
 
-#### 4c. 批量替换 — 使用 Python 脚本自动化
+#### 4c. 批量替换 — 使用确定性渲染器
 
-编写并执行以下 Python 脚本，自动解析 cli.py 的 `COMMANDS` 映射并将所有 `python3` / `uv run` 调用替换为 `uvx ppt-master <command>`：
+谓词 B（同步 `.md` 文档确定性豁免）要求 merge 里的文档内容与 trusted checker 用**同一渲染器**从上游 target 重新计算的结果逐字节一致。渲染器是 `skills/ppt-master/scripts/check_uvx_repository.py` 的纯函数 `render_document()`；离线入口 `auto_fix_uvx.py` 复用同一实现，**不要手写正则**：
 
-```python
-import re, ast, pathlib
-
-# 解析 cli.py 的 COMMANDS 字典（AST 方式，不执行代码避免导入失败）
-tree = ast.parse(pathlib.Path('cli.py').read_text(encoding='utf-8'))
-commands = {}
-for node in ast.walk(tree):
-    if isinstance(node, ast.Dict):
-        keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
-        vals = [v.value for v in node.values if isinstance(v, ast.Constant)]
-        if 'project' in keys and 'project_manager.py' in vals:
-            commands = dict(zip(keys, vals))
-            break
-
-# 构建脚本路径 → uvx 命令名 的映射（用完整相对路径作 key，避免
-# confirm_ui/server.py 与 svg_editor/server.py 等 basename 冲突）
-script_to_cmd = {}
-for cmd_name, script_rel in commands.items():
-    script_name = script_rel.rsplit('/', 1)[-1]
-    if '/' in script_rel:
-        script_to_cmd[script_rel] = cmd_name
-    else:
-        script_to_cmd[script_name] = cmd_name
-
-# 需要扫描的豁免目录（这些目录下的文件不参与替换）
-EXCLUDE_DIRS = ['.opencode', 'docs/superpowers', 'docs/zh']
-
-# 收集全仓库所有 .md 文件（排除豁免目录）
-files = []
-for f in pathlib.Path('.').rglob('*.md'):
-    if any(str(f).startswith(d + '/') or str(f).startswith(d + '\\') for d in EXCLUDE_DIRS):
-        continue
-    files.append(f)
-
-# 统计
-total_replacements = 0
-for filepath in sorted(set(files)):
-    content = filepath.read_text(encoding='utf-8')
-    original = content
-    for script_name, cmd_name in sorted(script_to_cmd.items()):
-        # python3 skills/ppt-master/scripts/xxx.py → uvx ppt-master xxx
-        content = re.sub(
-            rf'python3\s+skills/ppt-master/scripts/(\S*/)?{re.escape(script_name)}',
-            f'uvx ppt-master {cmd_name}', content
-        )
-        # python3 scripts/xxx.py → uvx ppt-master xxx
-        content = re.sub(
-            rf'(?<!\w)python3\s+scripts/(\S*/)?{re.escape(script_name)}',
-            f'uvx ppt-master {cmd_name}', content
-        )
-        # python3 ${SKILL_DIR}/scripts/xxx.py → uvx ppt-master xxx
-        content = re.sub(
-            rf'python3\s+\$\{{SKILL_DIR\}}/scripts/(\S*/)?{re.escape(script_name)}',
-            f'uvx ppt-master {cmd_name}', content
-        )
-        # uv run skills/ppt-master/scripts/xxx.py → uvx ppt-master xxx
-        content = re.sub(
-            rf'uv\s+run\s+skills/ppt-master/scripts/(\S*/)?{re.escape(script_name)}',
-            f'uvx ppt-master {cmd_name}', content
-        )
-    if content != original:
-        filepath.write_text(content, encoding='utf-8')
-        total_replacements += 1
-        print(f'Updated: {filepath}')
-
-print(f'\nDone: {total_replacements} files updated.')
+```bash
+python3 skills/ppt-master/scripts/auto_fix_uvx.py
 ```
 
-**重要：** 脚本使用 AST 解析 `cli.py` 而非 `exec()` 执行，避免顶层导入失败。所有替换使用正则精确匹配。豁免目录（`.opencode/`、`docs/superpowers/`、`docs/zh/`）不参与替换。
+渲染规则（与 trusted checker 完全一致）：
+
+- 已注册命令（`cli.py` 的 `COMMANDS` 中有映射）：`python` / `python3` / `python3.12` / `python.exe` / `uv run [flags]` + 脚本路径 → `uvx ppt-master <command>`；
+- 未注册脚本：`python...` 调用 → `uv run <原脚本路径>`；本来就是 `uv run ...` 的保持逐字不变；
+- `check_uvx_repository.EXPLICIT_ALLOWLIST` 中的路径/规则不参与改写（如 `.opencode/command/sync-upstream.md`、`docs/zh/upstream-sync.md`、`docs/rules/code-style.md`）；
+- 扫描范围：tracked 文档（`git ls-files`）+ `projects/**/*.md`。
+
+**重要**：谓词 B 只接受渲染器的输出；其他改写方式会让 boundary 按 fail-closed 拒绝。渲染器报错（命令名不安全、文件非 UTF-8 等）时停止并报告维护流，不要绕过。
 
 ---
 

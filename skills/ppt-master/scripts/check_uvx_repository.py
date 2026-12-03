@@ -86,6 +86,9 @@ EXPLICIT_ALLOWLIST: dict[str, frozenset[str]] = {
         "python-script",
         "uv-run-script",
     }),
+    "docs/superpowers/specs/2026-12-03-sync-document-render-exemption-design.md": frozenset({
+        "python-script",
+    }),
     "docs/windows-installation.md": frozenset({
         "python-script",
         "uv-run-script",
@@ -141,6 +144,75 @@ def normalize_script_path(value: str) -> str:
 def allowed_rules_for_path(relative: str) -> frozenset[str]:
     """Return the exact scanner rules reviewed for one normalized path."""
     return EXPLICIT_ALLOWLIST.get(relative, frozenset())
+
+
+def is_document_path(path: str) -> bool:
+    """Return whether one tracked path belongs to the document scan scope."""
+    return _is_document_path(path)
+
+
+# Deterministic document rendering (predicate B of the sync exemption design).
+# The renderer is a pure function of (text, path, script -> command mapping):
+# no filesystem, environment, or clock is consulted, so the trusted checker can
+# derive the exact document body the sync merge must carry.
+RENDER_COMMAND_PREFIX = "uvx ppt-master "
+_SAFE_RENDERED_COMMAND_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def build_script_to_command(commands: dict[str, str]) -> dict[str, str]:
+    """Normalize one CLI ``COMMANDS`` mapping into script path -> command name."""
+    script_to_command: dict[str, str] = {}
+    for command, script in commands.items():
+        if not isinstance(command, str) or not isinstance(script, str):
+            continue
+        script_to_command[normalize_script_path(script)] = command
+    return script_to_command
+
+
+def _rendered_command(
+    match: re.Match[str],
+    script_to_command: dict[str, str],
+    *,
+    uv_run: bool,
+) -> str:
+    script = normalize_script_path(match.group("script"))
+    command = script_to_command.get(script)
+    if command is None:
+        if uv_run:
+            return match.group(0)
+        return "uv run " + match.group("script")
+    if _SAFE_RENDERED_COMMAND_RE.fullmatch(command) is None:
+        raise ScannerError(
+            f"Registered command name {command!r} is not safe for document rendering"
+        )
+    return RENDER_COMMAND_PREFIX + command
+
+
+def render_document(
+    text: str,
+    relative: str,
+    script_to_command: dict[str, str],
+) -> str:
+    """Render one document's legacy script invocations deterministically.
+
+    Registered scripts become ``uvx ppt-master <command>``.  Unregistered
+    ``python`` invocations become ``uv run <script>`` so the migration gate
+    still sees no legacy interpreter form; unregistered ``uv run`` calls are
+    already acceptable and stay byte-identical.  Allowlisted paths and rules
+    are never rewritten, matching the repository scanner contract.
+    """
+    allowed = allowed_rules_for_path(relative)
+    if "python-script" not in allowed:
+        text = PYTHON_COMMAND_RE.sub(
+            lambda match: _rendered_command(match, script_to_command, uv_run=False),
+            text,
+        )
+    if "uv-run-script" not in allowed:
+        text = UV_RUN_COMMAND_RE.sub(
+            lambda match: _rendered_command(match, script_to_command, uv_run=True),
+            text,
+        )
+    return text
 
 
 def _trusted_cli_mapping_parser():
