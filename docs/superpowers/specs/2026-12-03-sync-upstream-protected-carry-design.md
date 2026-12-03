@@ -107,7 +107,8 @@ checker 仍按原文案拒绝。
 ## 6. 非目标
 
 - 不实现 `2026-09-22-sync-deterministic-exemption-design.md` 的类 A（两个 cli.py 的确定性
-  命令映射豁免）及 `.md` overlay 自动豁免；该设计第二步仍待落地。
+  命令映射豁免）及 `.md` overlay 自动豁免；类 A 已于 2026-12-03 单独落地（维护 PR #152），
+  `.md` overlay 自动豁免仍暂缓。
 - 不放宽普通 PR 的 protected 语义，不新增 allowlist/豁免配置/按目录或 glob 的路径豁免，不引入
   人工批准标签以外的放行机制。
 - 不修改任何 workflow、overlay 策略条目、发布链或版本；不触碰上游仓库。
