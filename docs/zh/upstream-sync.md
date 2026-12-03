@@ -56,6 +56,12 @@ schedule 和 workflow_dispatch 共用相同的两 job 路径：
 必须依靠人工审查、独立测试和真实 Git/artifact 沙盘证明，不能声称新 gate 已保护它。
 修复上线后应新建一个普通 PR 作为验证 PR，确认新的 trusted workflow 实际通过后再启用 required checks。
 
+上游若修改了 `PROTECTED_PATHS` 中的文件（例如 `skills/ppt-master/scripts/console_encoding.py`），
+而 fork 从未对该文件做 uvx 适配，则唯一 strict sync merge 原样携带 target 条目是允许的：判定只读
+不可变 Git 对象（merge 的第一/第二父、target 条目），fork 改写、删除 target 不存在的受保护文件、
+或 merge 之后继续改动该路径仍按原文案 fail-closed。见
+`docs/superpowers/specs/2026-12-03-sync-upstream-protected-carry-design.md`。
+
 独立 `opencode.yml` 保持原有触发和授权者 guard，action 固定为
 `anomalyco/opencode/github@a3b97d9090ccf4aa9ac32268486283e3131e36b4`；只保留 checkout 所需
 `contents: read` 与 OIDC 所需 `id-token: write`，不把它混入同步模型 job。
@@ -342,4 +348,5 @@ runner 重新核对完整 artifact 文件集合和摘要，再调用 `uv publish
 | `skills/ppt-master/scripts/check_uvx_migration.py` | 合并提交中 python3 残留检测 |
 | `skills/ppt-master/scripts/check_uvx_repository.py` | 基于 git ls-files 的只读 repository-wide UVX scanner |
 | `docs/superpowers/specs/2026-06-08-uvx-refactor-design.md` | uvx 改造设计文档 |
+| `docs/superpowers/specs/2026-12-03-sync-upstream-protected-carry-design.md` | 上游携带式受保护路径豁免（sync merge 原样携带 target 条目） |
 | `docs/superpowers/2026-06-08-uvx-refactor-final.md` | uvx 改造最终笔记 |
