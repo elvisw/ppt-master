@@ -615,12 +615,34 @@ def _policy_from_first_parent(
     return _read_overlay_policy(repo, first_parent)
 
 
+def _protected_path_is_carried_from_upstream(
+    repo: Path,
+    merge_commit: str,
+    path: str,
+    upstream_target: str,
+) -> bool:
+    """Return whether one sync merge stores exactly the immutable upstream entry.
+
+    The allowance is limited to paths the immutable upstream target owns, so a
+    candidate cannot use it for a fork-only protected file, a deletion, or a
+    fork-authored resolution.  Every input is a Git object name: the decision is
+    deterministic and cannot read the worktree, the environment, or a policy the
+    candidate could edit.
+    """
+    target_entry = _read_path_entry(repo, upstream_target, path, "upstream target")
+    if target_entry is None:
+        return False
+    merge_entry = _read_path_entry(repo, merge_commit, path, "sync merge")
+    return merge_entry == target_entry
+
+
 def _assert_no_protected_changes(
     repo: Path,
     base_sha: str,
     head_sha: str,
     *,
     excluded_ancestors: tuple[str, ...] = (),
+    upstream_target: str | None = None,
 ) -> None:
     """Reject any commit in the range whose first-parent diff touches a protected path.
 
@@ -629,6 +651,11 @@ def _assert_no_protected_changes(
     therefore compared against its own first parent, merge commits included.
     Commits that are ancestors of the trusted upstream target are not
     candidate-controlled and are excluded when a target is known.
+
+    The single strict sync merge may carry an upstream-owned protected path
+    verbatim: each allowed entry then equals the immutable upstream target
+    entry for that path, so upstream content is trusted while any fork-authored
+    resolution, deletion, or partial edit stays rejected.
     """
     arguments = ["rev-list", "--parents", f"{base_sha}..{head_sha}"]
     if excluded_ancestors:
@@ -642,11 +669,18 @@ def _assert_no_protected_changes(
         if len(fields) < 2:
             continue
         commit, first_parent = fields[0], fields[1]
+        is_strict_sync_merge = (
+            upstream_target is not None
+            and len(fields) == 3
+            and first_parent == base_sha
+            and fields[2] == upstream_target
+        )
         diff = _run_git(
             repo,
             "diff",
             "--no-renames",
             "--name-only",
+            "-z",
             first_parent,
             commit,
             "--",
@@ -655,8 +689,22 @@ def _assert_no_protected_changes(
         )
         if diff.returncode != 0:
             raise CheckError("Unable to inspect protected CI files in the PR diff")
-        if diff.stdout.strip():
-            raise CheckError(f"The PR changes a protected CI gate file in commit {commit}")
+        try:
+            changed = [path.decode("utf-8") for path in diff.stdout.split(b"\0") if path]
+        except UnicodeDecodeError as exc:
+            raise CheckError("The protected CI file diff contains a non-UTF-8 path") from exc
+        if not changed:
+            continue
+        if (
+            is_strict_sync_merge
+            and upstream_target is not None
+            and all(
+                _protected_path_is_carried_from_upstream(repo, commit, path, upstream_target)
+                for path in changed
+            )
+        ):
+            continue
+        raise CheckError(f"The PR changes a protected CI gate file in commit {commit}")
 
 
 def verify_head_commit(
@@ -728,7 +776,13 @@ def verify_pull_request(
             raise CheckError("The recorded upstream target differs from the immutable expected target")
     _verify_target_ancestry(repo, target, head_sha, upstream_ref)
     if not allow_protected_changes:
-        _assert_no_protected_changes(repo, base_sha, head_sha, excluded_ancestors=(target,))
+        _assert_no_protected_changes(
+            repo,
+            base_sha,
+            head_sha,
+            excluded_ancestors=(target,),
+            upstream_target=target,
+        )
     merge_commit = _verify_strict_merge(repo, base_sha, head_sha, target)
     if require_version_bump:
         _verify_version_bump(repo, base_sha, head_sha)

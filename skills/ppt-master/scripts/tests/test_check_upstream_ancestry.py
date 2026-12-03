@@ -326,6 +326,85 @@ class UpstreamAncestryHelperTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("protected", result.stderr)
 
+    def test_sync_merge_may_carry_upstream_owned_protected_content(self) -> None:
+        relative = "skills/ppt-master/scripts/console_encoding.py"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base = self._new_repo(
+                Path(temporary),
+                marker=f"{OLD_TARGET}\n".encode(),
+                extra_files={relative: b"base console\n"},
+            )
+            run_git(repo, "checkout", "-b", "upstream-branch")
+            target = self._commit_file(repo, relative, "upstream console\n", "upstream console")
+            self._set_upstream(repo, target)
+            head = self._build_sync_merge(repo, base, target)
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("content boundary", result.stdout)
+
+    def test_sync_merge_cannot_reauthor_an_upstream_owned_protected_path(self) -> None:
+        relative = "skills/ppt-master/scripts/console_encoding.py"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base = self._new_repo(
+                Path(temporary),
+                marker=f"{OLD_TARGET}\n".encode(),
+                extra_files={relative: b"base console\n"},
+            )
+            run_git(repo, "checkout", "-b", "upstream-branch")
+            target = self._commit_file(repo, relative, "upstream console\n", "upstream console")
+            self._set_upstream(repo, target)
+
+            def resolve_fork_content() -> None:
+                (repo / relative).write_text("fork resolution\n", encoding="utf-8")
+                run_git(repo, "add", relative)
+
+            head = self._build_sync_merge(
+                repo,
+                base,
+                target,
+                resolve=resolve_fork_content,
+            )
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("protected", result.stderr)
+
+    def test_sync_merge_cannot_delete_a_protected_path_absent_from_upstream(self) -> None:
+        relative = "skills/ppt-master/scripts/workflow_transcript.py"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base = self._new_repo(
+                Path(temporary),
+                marker=f"{OLD_TARGET}\n".encode(),
+                extra_files={relative: b"fork transcript\n"},
+            )
+            run_git(repo, "checkout", "-b", "upstream-branch")
+            target = self._commit_file(repo, "upstream.txt", "upstream\n", "unrelated upstream change")
+            self._set_upstream(repo, target)
+
+            def resolve_deletion() -> None:
+                run_git(repo, "rm", "-q", relative)
+
+            head = self._build_sync_merge(repo, base, target, resolve=resolve_deletion)
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("protected", result.stderr)
+
+    def test_post_merge_commit_cannot_touch_an_upstream_owned_protected_path(self) -> None:
+        relative = "skills/ppt-master/scripts/console_encoding.py"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base = self._new_repo(
+                Path(temporary),
+                marker=f"{OLD_TARGET}\n".encode(),
+                extra_files={relative: b"base console\n"},
+            )
+            run_git(repo, "checkout", "-b", "upstream-branch")
+            target = self._commit_file(repo, relative, "upstream console\n", "upstream console")
+            self._set_upstream(repo, target)
+            self._build_sync_merge(repo, base, target)
+            head = self._commit_file(repo, relative, "later edit\n", "later protected edit")
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("protected", result.stderr)
+
     def test_maintainer_approval_allows_protected_change_without_skipping_other_checks(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             repo, base = self._new_repo(
