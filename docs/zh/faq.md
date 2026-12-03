@@ -72,18 +72,27 @@ uvx ppt-master update-repo
 
 如果当前目录不是 Git clone 版本，脚本会提示你按 ZIP 方式迁移。
 
-## Q: 仓库超过 1 GB，skills 工具下载直接失败——能只拿 skill 吗？
+## Q: 完整仓库比技能本身大得多——能只拿 skill 吗？
 
-可以。完整仓库确实很大（Git 历史，加上内置的示例 deck 及其素材），而且这个体积是写进历史里的——在不破坏已有大量 fork 的前提下没法瘦身。如果你只想要 skill、不需要完整仓库，用下面的轻量方式：
+可以。完整克隆除了 skill 本身，还包含 Git 历史和仓库文档素材。如果你只想要 skill、不需要完整仓库，用下面的轻量方式：
 
 - **Marketplace CLI**：`npx skills add hugohe3/ppt-master`，或 Claude Code 里的 `/plugin install`，都只拉取 skill 文件（见 [README 的「3. 配置项目」一节](../../README_CN.md#3-配置项目)）。
-- **手动下载**：到 [Releases](https://github.com/hugohe3/ppt-master/releases) 页面下载 `ppt-master-skill-*.zip`——只含 skill 文件（约 23 MB），无需 clone 完整仓库。
+- **手动下载**：到 [Releases](https://github.com/hugohe3/ppt-master/releases) 页面下载 `ppt-master-skill-*.zip`——只含 skill 文件（约 23 MB），无需 clone 完整仓库。使用系统自带工具解压后，将内层的 `ppt-master/skills/ppt-master/` 目录（直接包含 `SKILL.md`）复制到 Agent 的 `skills/` 目录，不要直接放最外层的 `ppt-master/` 目录。
 
 两种 skill-only 方式装好后，找到同时包含 `SKILL.md` 与 `requirements.txt` 的 skill 安装目录，再运行 `python3 -m pip install -r "<installed-skill-dir>/requirements.txt"`，后处理脚本才能工作。
 
 这两条路径都不带 `.git` 目录，`git describe` 查不到版本。已安装的版本记录在 skill 自身 `SKILL.md` frontmatter 的 `metadata.version` 字段里。
 
 中国大陆地区访问 GitHub 下载不便时，可以从 [AtomGit](https://atomgit.com/hugohe3/ppt-master) 的完整仓库镜像 clone 或下载 ZIP。
+
+## Q: 手动放进 Agent 的 `skills/` 目录后，为什么没有自动识别（或提示缺少 `workflows/routing.md`）？
+
+常见原因有两个：
+
+- **把完整仓库或 ZIP 最外层目录直接放进了 `skills/`**：仓库根目录对应完整工作区模式（包含 `AGENTS.md` / `CLAUDE.md`、`docs/`、`projects/`），自包含的 skill 包实际位于 `skills/ppt-master/`。按 `<skill-dir>/SKILL.md` 直接扫描的加载器会跳过它，同时 `.git/` 和非技能工作区文件也会被带入 `skills/`（在 `skills/` 内做 `git sparse-checkout` 仍会保留 `.git/` 和嵌套路径）。
+- **复制不完整**：让 Agent 逐文件代装时，可能漏掉整个子目录（如 `workflows/`）。
+
+请先移走或删除有问题的 `<agent-skills-dir>/ppt-master/` 目录，再按单目录方式重新安装（用系统工具从 `ppt-master-skill-*.zip` 提取内层 `ppt-master/skills/ppt-master/`，或在仓库外 clone 后仅链接 `<repo-root>/skills/ppt-master`）。确认 `<agent-skills-dir>/ppt-master/SKILL.md` 与 `<agent-skills-dir>/ppt-master/workflows/routing.md` 直接存在于安装目录且不含 `.git`，再从 `<agent-skills-dir>/ppt-master/requirements.txt` 安装依赖。完整步骤见[快速入门：手动单目录 Skill 安装](./getting-started.md#手动单目录-skill-安装)。
 
 ## Q: 通过 Skill marketplace 安装后，还需要什么环境，应该在哪个目录运行？
 
@@ -100,6 +109,30 @@ python3 -c "import pptx; import fitz; print('All core dependencies OK')"
 ```
 
 然后让 Agent 用 Quick 模式生成一份无来源文件的 3 页 “Hello World” deck。导入命令只检查核心 Python 包；Quick 运行会连同项目初始化、SVG 创作、校验和导出一起检查。成功标志是活动项目的 `exports/` 目录出现 PPTX，并且该文件能在演示文稿应用中打开。依据见 [Windows 安装 smoke](./windows-installation.md)和[快速模式 profile](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+
+## Q: 可以把依赖安装到 Python 虚拟环境里吗？
+
+可以。PPT Master 通过 `requirements.txt` 声明依赖，不内置自动虚拟环境管理。不需要隔离时直接装到默认 Python 最省事；遇到以下场景，推荐使用标准 `venv`：
+
+- **macOS（Homebrew）或 Linux（Debian/Ubuntu）拦截全局 `pip install`**，提示 `error: externally-managed-environment`（PEP 668）；
+- **Windows 11 on ARM** 已安装原生 ARM64 Python，需要为 PPT Master 单独建一个标准 x64 Python 3.10–3.14 环境（见 [Windows 安装指南](./windows-installation.md#pip-install-编译源码包失败)）；
+- **希望隔离依赖**，不想改动全局 Python 环境。
+
+用标准 `venv` 创建环境并直接调用该环境里的 `python` 安装依赖（skill-only 安装请将 `requirements.txt` 换成 `"<installed-skill-dir>/requirements.txt"`）：
+
+```bash
+# macOS / Linux
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+```powershell
+# Windows (PowerShell)
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+使用前**不需要**先激活虚拟环境（桌面端和 CLI 都适用）。Agent 是通过命令调用脚本的，只要把虚拟环境解释器的**绝对路径**告诉 Agent（macOS/Linux 为 `<venv>/bin/python`，Windows 为 `<venv>\Scripts\python.exe`）即可——可以在对话开头说明，也可以写进工作目录的 `CLAUDE.md` / `AGENTS.md`（例如：「运行 PPT Master 脚本时一律使用 `/path/to/.venv/bin/python`」）。如果用 Git clone 并通过 `update_repo.py` 更新，也请用同一个虚拟环境的 `python` 执行，确保依赖同步仍落在该环境内。
 
 ## Q: 需要手工创建 `projects/<name>` 吗？最终文件在哪个 `exports/`？
 
