@@ -19,6 +19,8 @@ Dependencies:
 from __future__ import annotations
 
 import argparse
+import ast
+import copy
 import json
 import re
 import subprocess
@@ -86,6 +88,11 @@ VERSION_BUMP_PATHS = frozenset(
     }
 )
 PROTECTED_PATHSPECS = (".github/scripts/**", ".github/workflows/**")
+# Class A: the two protected CLI mapping files may only gain the deterministic
+# upstream command mappings inside the strict sync merge itself.
+CLASS_A_CLI_PATHS = ("cli.py", "skills/ppt-master/cli.py")
+CLASS_A_SCRIPT_PREFIX = "skills/ppt-master/scripts/"
+CLASS_A_MAPPING_NAMES = ("COMMANDS", "COMMAND_DESCRIPTIONS")
 MANIFEST_KEYS = frozenset({"base_sha", "target_sha", "verified_sha"})
 VERSION_RE = re.compile(rb"(?m)^[ \t]*version[ \t]*=[ \t]*[\"'](\d+)\.(\d+)\.(\d+)[\"'][ \t]*$")
 
@@ -636,6 +643,290 @@ def _protected_path_is_carried_from_upstream(
     return merge_entry == target_entry
 
 
+@dataclass(frozen=True)
+class CliExpectation:
+    """Deterministic class-A allowance for one protected CLI mapping file."""
+
+    path: str
+    allowed_values: frozenset[str]
+    base_commands: tuple[tuple[str, str], ...]
+    base_descriptions: tuple[tuple[str, str], ...]
+    base_aliases: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class ExemptionPlan:
+    """Immutable class-A plan re-derived from Git objects only."""
+
+    cli_expectations: tuple[CliExpectation, ...]
+    new_commands: tuple[tuple[str, str], ...]
+
+
+def _class_a_mismatch(path: str, commit: str) -> CheckError:
+    return CheckError(
+        f"The protected CLI mapping file {path} in commit {commit} "
+        "does not match the deterministic command mapping"
+    )
+
+
+def _parse_module(data: bytes, label: str) -> ast.Module:
+    """Parse one immutable blob as Python without touching the worktree."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise CheckError(f"The {label} is not valid UTF-8") from exc
+    try:
+        return ast.parse(text, filename=label)
+    except SyntaxError as exc:
+        raise CheckError(f"The {label} is not valid Python") from exc
+
+
+def _literal_string_mapping(module: ast.Module, name: str, label: str) -> dict[str, str]:
+    """Read one single top-level literal mapping of string pairs."""
+    assignments = [
+        node
+        for node in module.body
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == name
+    ]
+    if len(assignments) != 1:
+        raise CheckError(f"The {label} must assign {name} exactly once at module level")
+    value = assignments[0].value
+    if not isinstance(value, ast.Dict):
+        raise CheckError(f"The {label} {name} must be a literal dictionary")
+    mapping: dict[str, str] = {}
+    for key_node, value_node in zip(value.keys, value.values):
+        if (
+            not isinstance(key_node, ast.Constant)
+            or not isinstance(key_node.value, str)
+            or not isinstance(value_node, ast.Constant)
+            or not isinstance(value_node.value, str)
+        ):
+            raise CheckError(f"The {label} {name} must contain only string literal pairs")
+        if key_node.value in mapping:
+            raise CheckError(f"The {label} {name} must not repeat a key")
+        mapping[key_node.value] = value_node.value
+    return mapping
+
+
+def _masked_ast_dump(module: ast.Module) -> str:
+    """Serialize the module with the two class-A dictionaries masked out."""
+    clone = copy.deepcopy(module)
+    for statement in clone.body:
+        if (
+            isinstance(statement, ast.Assign)
+            and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+            and statement.targets[0].id in CLASS_A_MAPPING_NAMES
+        ):
+            statement.value = ast.Constant(value="<class-a-mapping>")
+    return ast.dump(clone, include_attributes=False)
+
+
+def _has_main_function(module: ast.Module) -> bool:
+    return any(
+        isinstance(node, ast.FunctionDef) and node.name == "main" for node in ast.walk(module)
+    )
+
+
+def _class_a_script_relative(path: str) -> str | None:
+    """Apply the check_cli_sync.py discovery scope to one changed path."""
+    if not path.startswith(CLASS_A_SCRIPT_PREFIX) or not path.endswith(".py"):
+        return None
+    relative = path[len(CLASS_A_SCRIPT_PREFIX):]
+    parts = relative.split("/")
+    if any(part.startswith("_") or part == "__pycache__" for part in parts[:-1]):
+        return None
+    if parts[-1].startswith("__"):
+        return None
+    return relative
+
+
+def _class_a_command_hint(script_path: str) -> str:
+    """Derive the workflow hint only; the checker never treats it as a contract."""
+    relative = script_path[len(CLASS_A_SCRIPT_PREFIX):]
+    parts = relative[:-3].split("/")
+    if parts[-1] == "server" and len(parts) > 1:
+        parts = parts[:-1]
+    return parts[-1].replace("_", "-")
+
+
+def _upstream_added_main_scripts(
+    repo: Path,
+    upstream_base: str,
+    target: str,
+) -> frozenset[str]:
+    """Return upstream-added scripts that define ``main``; deletions fail closed."""
+    result = _run_git(
+        repo,
+        "diff",
+        "--name-status",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        upstream_base,
+        target,
+    )
+    if result.returncode != 0:
+        raise CheckError("Unable to enumerate upstream script changes for the CLI exemption")
+    tokens = [token for token in result.stdout.split(b"\0") if token]
+    if len(tokens) % 2 != 0:
+        raise CheckError("The upstream script diff is malformed")
+    added: set[str] = set()
+    for status_bytes, path_bytes in zip(tokens[0::2], tokens[1::2]):
+        try:
+            status = status_bytes.decode("ascii")
+            path = path_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise CheckError("The upstream script diff contains a non-UTF-8 path") from exc
+        if _class_a_script_relative(path) is None:
+            continue
+        if status == "A":
+            module = _parse_module(_read_blob(repo, target, path, "upstream script"), path)
+            if _has_main_function(module):
+                added.add(path)
+        elif status == "D":
+            entry = _read_path_entry(repo, upstream_base, path, "upstream base script")
+            if entry is None or entry.object_type != "blob":
+                continue
+            module = _parse_module(
+                _read_blob(repo, upstream_base, path, "upstream base script"), path
+            )
+            if _has_main_function(module):
+                raise CheckError(
+                    "The upstream target deletes or renames a command script; "
+                    "the protected CLI mapping cannot be updated deterministically"
+                )
+    return frozenset(added)
+
+
+def build_exemption_plan(
+    repo: Path,
+    base_sha: str,
+    merge_commit: str,
+    target_sha: str,
+) -> ExemptionPlan:
+    """Derive the deterministic class-A allowance from immutable Git objects.
+
+    The plan depends only on ``(base_sha, merge_commit, target_sha)``: the
+    first-parent ``cli.py`` blobs, the merged target, and the upstream diff are
+    read by object name, so repeated runs always produce the same judgment.
+    """
+    _validate_sha(base_sha, "first parent")
+    _validate_sha(target_sha, "upstream target")
+    upstream_base = _merge_base(repo, base_sha, target_sha)
+    added_scripts = _upstream_added_main_scripts(repo, upstream_base, target_sha)
+    expected_values = frozenset(
+        path[len(CLASS_A_SCRIPT_PREFIX):] for path in added_scripts
+    )
+    new_commands = tuple(
+        sorted((_class_a_command_hint(path), path[len(CLASS_A_SCRIPT_PREFIX):])
+               for path in added_scripts)
+    )
+    expectations: list[CliExpectation] = []
+    for path in CLASS_A_CLI_PATHS:
+        entry = _read_path_entry(repo, base_sha, path, "first-parent CLI mapping")
+        if entry is None:
+            # Synthetic or minimal histories may not ship the fork CLI files;
+            # without a first-parent mapping there is nothing to extend, and a
+            # merge that introduces the file is still rejected as unprotected.
+            continue
+        _require_regular_blob(entry, "first-parent CLI mapping")
+        module = _parse_module(
+            _read_blob(repo, base_sha, path, "first-parent CLI mapping"), path
+        )
+        expectations.append(
+            CliExpectation(
+                path=path,
+                allowed_values=expected_values,
+                base_commands=tuple(
+                    sorted(_literal_string_mapping(module, "COMMANDS", path).items())
+                ),
+                base_descriptions=tuple(
+                    sorted(
+                        _literal_string_mapping(module, "COMMAND_DESCRIPTIONS", path).items()
+                    )
+                ),
+                base_aliases=tuple(
+                    sorted(_literal_string_mapping(module, "ALIASES", path).items())
+                ),
+            )
+        )
+    return ExemptionPlan(cli_expectations=tuple(expectations), new_commands=new_commands)
+
+
+def _verify_class_a_cli_change(
+    repo: Path,
+    first_parent: str,
+    merge_commit: str,
+    expectation: CliExpectation,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Prove one cli.py change is exactly the deterministic mapping increment."""
+    path = expectation.path
+    base_module = _parse_module(
+        _read_blob(repo, first_parent, path, "first-parent CLI mapping"), path
+    )
+    merge_module = _parse_module(
+        _read_blob(repo, merge_commit, path, "sync merge CLI mapping"), path
+    )
+    if _masked_ast_dump(base_module) != _masked_ast_dump(merge_module):
+        raise _class_a_mismatch(path, merge_commit)
+    base_commands = dict(expectation.base_commands)
+    base_descriptions = dict(expectation.base_descriptions)
+    base_aliases = dict(expectation.base_aliases)
+    merge_commands = _literal_string_mapping(merge_module, "COMMANDS", path)
+    merge_descriptions = _literal_string_mapping(merge_module, "COMMAND_DESCRIPTIONS", path)
+    for key, value in base_commands.items():
+        if merge_commands.get(key) != value:
+            raise _class_a_mismatch(path, merge_commit)
+    for key, value in base_descriptions.items():
+        if merge_descriptions.get(key) != value:
+            raise _class_a_mismatch(path, merge_commit)
+    added_commands = {
+        key: value for key, value in merge_commands.items() if key not in base_commands
+    }
+    added_descriptions = {
+        key: value for key, value in merge_descriptions.items() if key not in base_descriptions
+    }
+    for key, value in added_commands.items():
+        if value not in expectation.allowed_values or key in base_aliases:
+            raise _class_a_mismatch(path, merge_commit)
+    for value in added_descriptions.values():
+        if not value.strip():
+            raise _class_a_mismatch(path, merge_commit)
+    return added_commands, added_descriptions
+
+
+def _verify_class_a_changes(
+    repo: Path,
+    first_parent: str,
+    merge_commit: str,
+    plan: ExemptionPlan | None,
+) -> None:
+    """Validate both protected cli.py files against one deterministic plan."""
+    expectations = (
+        {expectation.path: expectation for expectation in plan.cli_expectations}
+        if plan is not None
+        else {}
+    )
+    additions = {}
+    for path in CLASS_A_CLI_PATHS:
+        expectation = expectations.get(path)
+        if expectation is None:
+            raise _class_a_mismatch(path, merge_commit)
+        additions[path] = _verify_class_a_cli_change(
+            repo, first_parent, merge_commit, expectation
+        )
+    root_commands, root_descriptions = additions["cli.py"]
+    skill_commands, skill_descriptions = additions["skills/ppt-master/cli.py"]
+    if root_commands != skill_commands:
+        raise _class_a_mismatch("cli.py", merge_commit)
+    if set(root_descriptions) != set(skill_descriptions):
+        raise _class_a_mismatch("cli.py", merge_commit)
+
+
 def _assert_no_protected_changes(
     repo: Path,
     base_sha: str,
@@ -643,6 +934,7 @@ def _assert_no_protected_changes(
     *,
     excluded_ancestors: tuple[str, ...] = (),
     upstream_target: str | None = None,
+    exemption_plan: ExemptionPlan | None = None,
 ) -> None:
     """Reject any commit in the range whose first-parent diff touches a protected path.
 
@@ -656,6 +948,11 @@ def _assert_no_protected_changes(
     verbatim: each allowed entry then equals the immutable upstream target
     entry for that path, so upstream content is trusted while any fork-authored
     resolution, deletion, or partial edit stays rejected.
+
+    The same strict merge may also extend the two protected CLI mapping files
+    with the deterministic class-A command mappings: ``_verify_class_a_changes``
+    re-derives that allowance from the immutable first parent and target, so a
+    fork-authored mapping edit outside the plan stays rejected.
     """
     arguments = ["rev-list", "--parents", f"{base_sha}..{head_sha}"]
     if excluded_ancestors:
@@ -695,14 +992,18 @@ def _assert_no_protected_changes(
             raise CheckError("The protected CI file diff contains a non-UTF-8 path") from exc
         if not changed:
             continue
-        if (
-            is_strict_sync_merge
-            and upstream_target is not None
-            and all(
+        if is_strict_sync_merge and upstream_target is not None:
+            class_a_paths = [path for path in changed if path in CLASS_A_CLI_PATHS]
+            other_paths = [path for path in changed if path not in CLASS_A_CLI_PATHS]
+            if not all(
                 _protected_path_is_carried_from_upstream(repo, commit, path, upstream_target)
-                for path in changed
-            )
-        ):
+                for path in other_paths
+            ):
+                raise CheckError(
+                    f"The PR changes a protected CI gate file in commit {commit}"
+                )
+            if class_a_paths:
+                _verify_class_a_changes(repo, first_parent, commit, exemption_plan)
             continue
         raise CheckError(f"The PR changes a protected CI gate file in commit {commit}")
 
@@ -775,17 +1076,19 @@ def verify_pull_request(
         if target != expected_target_sha:
             raise CheckError("The recorded upstream target differs from the immutable expected target")
     _verify_target_ancestry(repo, target, head_sha, upstream_ref)
+    merge_commit = _verify_strict_merge(repo, base_sha, head_sha, target)
+    if require_version_bump:
+        _verify_version_bump(repo, base_sha, head_sha)
     if not allow_protected_changes:
+        exemption_plan = build_exemption_plan(repo, base_sha, merge_commit, target)
         _assert_no_protected_changes(
             repo,
             base_sha,
             head_sha,
             excluded_ancestors=(target,),
             upstream_target=target,
+            exemption_plan=exemption_plan,
         )
-    merge_commit = _verify_strict_merge(repo, base_sha, head_sha, target)
-    if require_version_bump:
-        _verify_version_bump(repo, base_sha, head_sha)
     policy = _policy_from_first_parent(repo, merge_commit, base_sha, target, head_sha)
     boundary = _verify_content_boundary(repo, merge_commit, base_sha, target, policy)
     changed, upstream_base = _upstream_changed_paths(repo, merge_commit, base_sha, target)

@@ -1330,3 +1330,251 @@ class UpstreamAncestryHelperTests(unittest.TestCase):
                 repo, merge_commit, merge_commit, target, {}
             )
             self.assertIn("no upstream changes", message)
+
+    # -- class A: deterministic CLI mapping exemption ---------------------
+
+    CLI_PATHS = ("cli.py", "skills/ppt-master/cli.py")
+    SYNC_COMMANDS = {
+        "spec-review": "spec_review/server.py",
+        "check-spec-annotations": "check_spec_annotations.py",
+    }
+    SYNC_DESCRIPTIONS = {
+        "spec-review": "Review spec documents",
+        "check-spec-annotations": "Check spec annotations",
+    }
+
+    def _cli_text(
+        self,
+        module_doc: str,
+        *,
+        extra_commands: dict[str, str] | None = None,
+        extra_descriptions: dict[str, str] | None = None,
+        project_value: str = "project_manager.py",
+        trailing: str = "",
+    ) -> str:
+        commands = {
+            "project": project_value,
+            "image-gen": "image_gen.py",
+            **(extra_commands or {}),
+        }
+        descriptions = {
+            "project": "Create/validate/manage PPT projects",
+            "image-gen": "Generate images",
+            **(extra_descriptions or {}),
+        }
+        lines = [f'"""{module_doc}"""', "", "COMMANDS = {"]
+        lines.extend(f'    "{name}": "{value}",' for name, value in commands.items())
+        lines.extend(["}", "", "COMMAND_DESCRIPTIONS = {"])
+        lines.extend(f'    "{name}": "{value}",' for name, value in descriptions.items())
+        lines.extend(["}", "", "ALIASES = {", '    "notes-split": "total-md-split",', "}", ""])
+        lines.extend(["def main(argv=None):", "    return 0"])
+        if trailing:
+            lines.append(trailing)
+        return "\n".join(lines) + "\n"
+
+    def _prepare_class_a_sync(self, root: Path) -> tuple[Path, str, str]:
+        """Base with both cli.py files; upstream adds two ``def main`` scripts."""
+        repo, base = self._new_repo(
+            root,
+            marker=f"{OLD_TARGET}\n".encode(),
+            extra_files={
+                "cli.py": self._cli_text("Root PPT Master CLI.").encode(),
+                "skills/ppt-master/cli.py": self._cli_text("Skill PPT Master CLI.").encode(),
+            },
+        )
+        run_git(repo, "checkout", "-b", "upstream-branch")
+        self._commit_file(
+            repo,
+            "skills/ppt-master/scripts/spec_review/server.py",
+            "def main():\n    return 0\n",
+            "upstream spec review server",
+        )
+        target = self._commit_file(
+            repo,
+            "skills/ppt-master/scripts/check_spec_annotations.py",
+            "def main():\n    return 0\n",
+            "upstream spec annotations",
+        )
+        self._set_upstream(repo, target)
+        return repo, base, target
+
+    def _sync_with_cli_documents(
+        self,
+        repo: Path,
+        base: str,
+        target: str,
+        documents: dict[str, str],
+    ) -> str:
+        def resolve() -> None:
+            for path, text in documents.items():
+                (repo / path).write_text(text, encoding="utf-8")
+                run_git(repo, "add", path)
+
+        return self._build_sync_merge(repo, base, target, resolve=resolve)
+
+    def _cli_documents(
+        self,
+        commands: dict[str, str] | None = None,
+        descriptions: dict[str, str] | None = None,
+        *,
+        project_value: str = "project_manager.py",
+    ) -> dict[str, str]:
+        return {
+            "cli.py": self._cli_text(
+                "Root PPT Master CLI.",
+                extra_commands=commands,
+                extra_descriptions=descriptions,
+                project_value=project_value,
+            ),
+            "skills/ppt-master/cli.py": self._cli_text(
+                "Skill PPT Master CLI.",
+                extra_commands=commands,
+                extra_descriptions=descriptions,
+                project_value=project_value,
+            ),
+        }
+
+    def _valid_cli_documents(self) -> dict[str, str]:
+        return self._cli_documents(self.SYNC_COMMANDS, self.SYNC_DESCRIPTIONS)
+
+    def _assert_class_a_rejected(self, documents: dict[str, str]) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._prepare_class_a_sync(Path(temporary))
+            head = self._sync_with_cli_documents(repo, base, target, documents)
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("deterministic command mapping", result.stderr)
+
+    def test_sync_merge_may_add_deterministic_cli_mappings_for_upstream_scripts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._prepare_class_a_sync(Path(temporary))
+            head = self._sync_with_cli_documents(repo, base, target, self._valid_cli_documents())
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("content boundary", result.stdout)
+
+    def test_class_a_plan_is_deterministic_across_processes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._prepare_class_a_sync(Path(temporary))
+            head = self._sync_with_cli_documents(repo, base, target, self._valid_cli_documents())
+            first = self._run_check(repo, base=base, head=head, expected_target=target)
+            second = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertEqual(first.returncode, second.returncode)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(first.stdout, second.stdout)
+
+    def test_class_a_hint_naming_is_not_a_contract(self) -> None:
+        commands = {"Spec_Review_Style": "spec_review/server.py"}
+        descriptions = {"Spec_Review_Style": "Review spec documents"}
+        documents = self._cli_documents(commands, descriptions)
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._prepare_class_a_sync(Path(temporary))
+            head = self._sync_with_cli_documents(repo, base, target, documents)
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_class_a_rejects_empty_command_description(self) -> None:
+        self._assert_class_a_rejected(
+            self._cli_documents(
+                self.SYNC_COMMANDS,
+                {**self.SYNC_DESCRIPTIONS, "spec-review": ""},
+            )
+        )
+
+    def test_class_a_rejects_value_outside_upstream_added_scripts(self) -> None:
+        commands = {"dup-mapping": "image_gen.py"}
+        descriptions = {"dup-mapping": "Duplicate mapping"}
+        self._assert_class_a_rejected(self._cli_documents(commands, descriptions))
+
+    def test_class_a_rejects_modifying_an_existing_entry(self) -> None:
+        self._assert_class_a_rejected(
+            self._cli_documents(
+                self.SYNC_COMMANDS,
+                self.SYNC_DESCRIPTIONS,
+                project_value="other_project.py",
+            )
+        )
+
+    def test_class_a_rejects_changes_outside_the_mapping_dictionaries(self) -> None:
+        documents = {
+            path: self._cli_text(
+                "Rephrased module docstring.",
+                extra_commands=self.SYNC_COMMANDS,
+                extra_descriptions=self.SYNC_DESCRIPTIONS,
+            )
+            for path in self.CLI_PATHS
+        }
+        self._assert_class_a_rejected(documents)
+
+    def test_class_a_rejects_one_sided_mapping_increment(self) -> None:
+        documents = {
+            "cli.py": self._cli_text(
+                "Root PPT Master CLI.",
+                extra_commands=self.SYNC_COMMANDS,
+                extra_descriptions=self.SYNC_DESCRIPTIONS,
+            )
+        }
+        self._assert_class_a_rejected(documents)
+
+    def test_class_a_rejects_new_key_conflicting_with_an_alias(self) -> None:
+        commands = {"notes-split": "spec_review/server.py"}
+        descriptions = {"notes-split": "Conflicting alias name"}
+        self._assert_class_a_rejected(self._cli_documents(commands, descriptions))
+
+    def test_class_a_rejects_unparsable_merge_mapping(self) -> None:
+        documents = {
+            path: self._cli_text(f"{path} CLI.", trailing="COMMANDS = {")
+            for path in self.CLI_PATHS
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._prepare_class_a_sync(Path(temporary))
+            head = self._sync_with_cli_documents(repo, base, target, documents)
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_post_merge_commit_cannot_touch_the_cli_mapping(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._prepare_class_a_sync(Path(temporary))
+            self._sync_with_cli_documents(repo, base, target, self._valid_cli_documents())
+            head = self._commit_file(
+                repo,
+                "cli.py",
+                self._cli_text(
+                    "Root PPT Master CLI.",
+                    extra_commands={**self.SYNC_COMMANDS, "late": "image_gen.py"},
+                    extra_descriptions=self.SYNC_DESCRIPTIONS,
+                ),
+                "later protected CLI edit",
+            )
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("protected", result.stderr)
+
+    def test_upstream_script_deletion_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base = self._new_repo(
+                Path(temporary),
+                marker=f"{OLD_TARGET}\n".encode(),
+                extra_files={
+                    "cli.py": self._cli_text(
+                        "Root PPT Master CLI.",
+                        extra_commands={"legacy-cmd": "legacy_cmd.py"},
+                        extra_descriptions={"legacy-cmd": "Legacy command"},
+                    ).encode(),
+                    "skills/ppt-master/cli.py": self._cli_text(
+                        "Skill PPT Master CLI.",
+                        extra_commands={"legacy-cmd": "legacy_cmd.py"},
+                        extra_descriptions={"legacy-cmd": "Legacy command"},
+                    ).encode(),
+                    "skills/ppt-master/scripts/legacy_cmd.py": b"def main():\n    return 0\n",
+                },
+            )
+            run_git(repo, "checkout", "-b", "upstream-branch")
+            run_git(repo, "rm", "-q", "skills/ppt-master/scripts/legacy_cmd.py")
+            run_git(repo, "commit", "-m", "upstream removes legacy script")
+            target = git_output(repo, "rev-parse", "HEAD")
+            self._set_upstream(repo, target)
+            head = self._build_sync_merge(repo, base, target)
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("delete", result.stderr)

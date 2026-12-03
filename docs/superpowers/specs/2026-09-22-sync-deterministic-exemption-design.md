@@ -1,7 +1,7 @@
 # 设计文档：同步确定性豁免
 
 **日期**: 2026-09-22
-**状态**: 用户逐节批准（方案 1 瘦版：类 A 确定性豁免 + 两步部署；谓词 B 暂缓）。第一步已部分落地（两个 cli.py 的 `spec-review`/`check-spec-annotations` 映射与两条 `.md` overlay 已随 fb478a93 sync 入库）；第二步类 A 豁免与 §2 abort 预检待实现
+**状态**: 用户逐节批准（方案 1 瘦版：类 A 确定性豁免 + 两步部署；谓词 B 暂缓）。第一步已落地（两个 cli.py 的 `spec-review`/`check-spec-annotations` 映射与两条 `.md` overlay 已随 fb478a93 sync 入库）；第二步类 A 豁免已于 2026-12-03 落地（维护 PR），§2 abort 预检暂缓（类 A 已覆盖 cli.py 死锁，预检仅节省一次运行）
 **来源**: GitHub Actions 运行 `35621828772`（Sync Upstream，workflow_dispatch）
 
 ## 背景
@@ -127,3 +127,4 @@ build_exemption_plan(repo, base_sha, merge_commit, target_sha) -> ExemptionPlan
 
 - 2026-09-22：用户确认走方案 1（确定性豁免），对 §1–§5 逐节批准。
 - 2026-09-22（瘦版修订）：用户批准瘦版——删除谓词 B（暂缓，待 `auto_fix_uvx.render` 纯函数抽离后再重提）；类 A 收敛为只增不改 + 两文件增量一致 + 值∈上游新增 `def main` 脚本（复用 `find_scripts_with_main` 口径）+ 描述非空，命名推导仅作提示、不做契约，不合成整文件字节；新增工作流提前 abort 指引；部署改为两步（先维护 PR，后类 A 豁免）；备选 (d) 未采纳。修正背景分类：`refine-spec.md` 非 diverged；无 overlay 的 diverged 路径为 `skills/ppt-master/scripts/README.md` 与 `skills/ppt-master/workflows/stages/resume-execute.md`。
+- 2026-12-03：第二步类 A 豁免落地（`build_exemption_plan` + protected 扫描集成 + 12 个测试，维护 PR）；§2 的 abort 预检暂缓——类 A 已覆盖 cli.py 映射死锁，abort 预检只节省一次运行，后续按需实现。

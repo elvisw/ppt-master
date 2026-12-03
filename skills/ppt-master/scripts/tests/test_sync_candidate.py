@@ -108,6 +108,28 @@ class TrustedCandidateCheckerTests(unittest.TestCase):
         self.assertEqual(mocked.call_args.kwargs.get("errors"), "replace")
 
 
+    def test_candidate_accepts_deterministic_cli_mapping_additions(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            candidate_root = Path(temporary) / "candidate"
+            self._materialize_candidate(ROOT, candidate_root)
+            try:
+                command = '    "deterministic-sync": "spec_review/server.py",\n'
+                description = '    "deterministic-sync": "Deterministic sync mapping",\n'
+                for relative in ("cli.py", "skills/ppt-master/cli.py"):
+                    path = candidate_root / relative
+                    text = path.read_text(encoding="utf-8")
+                    for marker, fragment in (
+                        ("COMMANDS = {\n", command),
+                        ("COMMAND_DESCRIPTIONS = {\n", description),
+                    ):
+                        self.assertEqual(text.count(marker), 1)
+                        text = text.replace(marker, marker + fragment, 1)
+                    path.write_text(text, encoding="utf-8")
+                result = self._run_checker(candidate_root)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            finally:
+                run_git(ROOT, "worktree", "remove", "--force", str(candidate_root), check=False)
+
     def test_candidate_overlay_policy_change_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             candidate_root = Path(temporary) / "candidate"
