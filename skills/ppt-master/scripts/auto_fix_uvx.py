@@ -1,69 +1,81 @@
-import re
-import ast
 import pathlib
 import sys
 
-from check_uvx_repository import allowed_rules_for_path
+SKILL_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+if str(SKILL_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SKILL_SCRIPTS_DIR))
+
+from check_cli_sync import parse_literal_mapping  # noqa: E402
+from check_uvx_repository import (  # noqa: E402
+    ScannerError,
+    build_script_to_command,
+    is_document_path,
+    render_document,
+    tracked_paths,
+)
 
 
-def main():
-    tree = ast.parse(pathlib.Path("cli.py").read_text())
-    commands = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Dict):
-            keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
-            vals = [v.value for v in node.values if isinstance(v, ast.Constant)]
-            if "project" in keys and "project_manager.py" in vals:
-                commands = dict(zip(keys, vals))
-                break
+def _document_targets(root: pathlib.Path) -> list[str]:
+    """List tracked documents plus any workspace project markdown."""
+    targets = [
+        path
+        for path in tracked_paths(root)
+        if path.endswith(".md") and is_document_path(path)
+    ]
+    for extra in sorted(root.glob("projects/**/*.md")):
+        relative = extra.relative_to(root).as_posix()
+        if relative not in targets:
+            targets.append(relative)
+    return sorted(targets)
 
+
+def main() -> int:
+    if str(SKILL_SCRIPTS_DIR) not in sys.path:
+        sys.path.insert(0, str(SKILL_SCRIPTS_DIR))
+    try:
+        commands = parse_literal_mapping("cli.py", "COMMANDS")
+    except ValueError as exc:
+        print(f"ERROR: Could not parse COMMANDS dict from cli.py: {exc}", file=sys.stderr)
+        return 1
     if not commands:
         print("ERROR: Could not parse COMMANDS dict from cli.py", file=sys.stderr)
         return 1
 
-    script_to_cmd = {}
-    for cmd_name, script_rel in commands.items():
-        if not isinstance(cmd_name, str) or not isinstance(script_rel, str):
-            continue
-        script_name = script_rel.replace("\\", "/")
-        script_to_cmd[script_name] = cmd_name
+    script_to_command = build_script_to_command(commands)
+    if not script_to_command:
+        print("ERROR: Could not parse COMMANDS dict from cli.py", file=sys.stderr)
+        return 1
 
     root = pathlib.Path(".")
-    targets = list(root.glob("skills/ppt-master/**/*.md"))
-    targets += [root / "AGENTS.md", root / "CLAUDE.md"]
-    targets += list(root.glob("docs/**/*.md"))
-    targets += list(root.glob("projects/**/*.md"))
+    try:
+        targets = _document_targets(root)
+    except ScannerError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
     fixed = 0
-    for fp in sorted(set(targets)):
+    for relative in targets:
+        fp = root / relative
         if not fp.exists():
             continue
-        relative = fp.relative_to(root).as_posix()
-        allowed_rules = allowed_rules_for_path(relative)
         try:
-            content = fp.read_text()
+            content = fp.read_text(encoding="utf-8")
         except Exception:
             print(f"WARNING: Could not read {fp}", file=sys.stderr)
             continue
-        original = content
-        for script_name, cmd_name in sorted(script_to_cmd.items()):
-            p = re.escape(script_name)
-            if "python-script" not in allowed_rules:
-                content = re.sub(rf"(?<![\w-])python3?\s+skills/ppt-master/scripts/(\S*/)?{p}", f"uvx ppt-master {cmd_name}", content)
-                content = re.sub(rf"(?<![\w-])python3?\s+scripts/(\S*/)?{p}", f"uvx ppt-master {cmd_name}", content)
-                content = re.sub(rf"(?<![\w-])python3?\s+\$\{{SKILL_DIR\}}/scripts/(\S*/)?{p}", f"uvx ppt-master {cmd_name}", content)
-            if "uv-run-script" not in allowed_rules:
-                content = re.sub(rf"(?<![\w-])uv\s+run\s+skills/ppt-master/scripts/(\S*/)?{p}", f"uvx ppt-master {cmd_name}", content)
-                content = re.sub(rf"(?<![\w-])uv\s+run\s+scripts/(\S*/)?{p}", f"uvx ppt-master {cmd_name}", content)
-                content = re.sub(rf"(?<![\w-])uv\s+run\s+\$\{{SKILL_DIR\}}/scripts/(\S*/)?{p}", f"uvx ppt-master {cmd_name}", content)
-        if content != original:
+        try:
+            rendered = render_document(content, relative, script_to_command)
+        except ScannerError as exc:
+            print(f"ERROR: {relative}: {exc}", file=sys.stderr)
+            return 1
+        if rendered != content:
             try:
-                fp.write_text(content)
-                fixed += 1
-                print(f"Fixed: {fp}")
+                fp.write_text(rendered, encoding="utf-8")
             except Exception:
                 print(f"ERROR: Could not write {fp}", file=sys.stderr)
                 return 1
+            fixed += 1
+            print(f"Fixed: {fp}")
 
     print(f"Total files auto-fixed: {fixed}")
     return 0

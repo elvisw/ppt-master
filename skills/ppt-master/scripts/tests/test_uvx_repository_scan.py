@@ -231,5 +231,82 @@ class RepositoryUvxScanTests(unittest.TestCase):
                 self.module.scan_repository(repo)
 
 
+class DocumentRenderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = load_module()
+        cls.script_to_command = cls.module.build_script_to_command(
+            {
+                "project": "project_manager.py",
+                "pdf-to-md": "source_to_md/pdf_to_md.py",
+                "total-md-split": "total_md_split.py",
+            }
+        )
+
+    def render(self, text: str, path: str = "README.md") -> str:
+        return self.module.render_document(text, path, self.script_to_command)
+
+    def test_registered_forms_render_to_the_uvx_command(self) -> None:
+        cases = {
+            "python3 skills/ppt-master/scripts/total_md_split.py --input a.md":
+                "uvx ppt-master total-md-split --input a.md",
+            "python scripts/total_md_split.py": "uvx ppt-master total-md-split",
+            # "./scripts/x.py" normalizes to "scripts/x.py", which the trusted
+            # scanner (and therefore the renderer) treats as unregistered.
+            "python3.12 ./scripts/total_md_split.py":
+                "uv run ./scripts/total_md_split.py",
+            "python.exe skills/ppt-master/scripts/total_md_split.py":
+                "uvx ppt-master total-md-split",
+            "python3 ${SKILL_DIR}/scripts/total_md_split.py":
+                "uvx ppt-master total-md-split",
+            "uv run scripts/total_md_split.py": "uvx ppt-master total-md-split",
+            "uv run --with foo scripts/total_md_split.py": "uvx ppt-master total-md-split",
+            "python3 skills/ppt-master/scripts/project_manager.py --help":
+                "uvx ppt-master project --help",
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(self.render(source), expected)
+
+    def test_unregistered_python_forms_become_uv_run(self) -> None:
+        self.assertEqual(
+            self.render("Run python3 scripts/legacy_tool.py --flag now."),
+            "Run uv run scripts/legacy_tool.py --flag now.",
+        )
+        self.assertEqual(
+            self.render("python skills/ppt-master/scripts/legacy_tool.py"),
+            "uv run skills/ppt-master/scripts/legacy_tool.py",
+        )
+
+    def test_unregistered_uv_run_stays_byte_identical(self) -> None:
+        source = "uv run scripts/legacy_tool.py --flag\n"
+        self.assertEqual(self.render(source), source)
+
+    def test_allowlisted_paths_and_rules_are_never_rewritten(self) -> None:
+        source = "python3 scripts/total_md_split.py\nuv run scripts/total_md_split.py\n"
+        self.assertEqual(self.render(source, "docs/zh/upstream-sync.md"), source)
+        partial_path = "docs/superpowers/plans/2026-08-03-test-report-fixes.md"
+        self.assertEqual(
+            self.render("python3 scripts/total_md_split.py", partial_path),
+            "python3 scripts/total_md_split.py",
+        )
+        self.assertEqual(
+            self.render("uv run scripts/total_md_split.py", partial_path),
+            "uvx ppt-master total-md-split",
+        )
+
+    def test_render_is_idempotent(self) -> None:
+        source = "python3 scripts/total_md_split.py\nuv run scripts/legacy_tool.py\n"
+        once = self.render(source)
+        self.assertEqual(self.render(once), once)
+
+    def test_unsafe_registered_command_name_fails_closed(self) -> None:
+        mapping = {"total_md_split.py": "Bad Command"}
+        with self.assertRaises(self.module.ScannerError):
+            self.module.render_document(
+                "python3 scripts/total_md_split.py", "README.md", mapping
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

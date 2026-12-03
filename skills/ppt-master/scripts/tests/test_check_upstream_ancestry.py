@@ -1578,3 +1578,138 @@ class UpstreamAncestryHelperTests(unittest.TestCase):
             result = self._run_check(repo, base=base, head=head, expected_target=target)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("delete", result.stderr)
+
+    # -- predicate B: deterministic document rendering --------------------
+
+    RENDERER = ROOT / "skills" / "ppt-master" / "scripts" / "check_uvx_repository.py"
+
+    def _write_and_add(self, repo: Path, relative: str, text: str) -> None:
+        path = repo / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        run_git(repo, "add", relative)
+
+    def _predicate_b_repo(
+        self,
+        root: Path,
+        upstream_text: str,
+        *,
+        path: str = "docs/guide.md",
+        commands: dict[str, str] | None = None,
+        create_in_base: bool = True,
+    ) -> tuple[Path, str, str]:
+        commands = commands or {"total-md-split": "total_md_split.py"}
+        base_files: dict[str, bytes] = {
+            "cli.py": self._cli_text(
+                "Root PPT Master CLI.",
+                extra_commands=commands,
+                extra_descriptions={name: "Document command" for name in commands},
+            ).encode(),
+            "skills/ppt-master/scripts/check_uvx_repository.py": self.RENDERER.read_bytes(),
+        }
+        if create_in_base:
+            base_files[path] = b"old document\n"
+        repo, base = self._new_repo(
+            Path(root),
+            marker=f"{OLD_TARGET}\n".encode(),
+            extra_files=base_files,
+        )
+        run_git(repo, "checkout", "-b", "upstream-branch")
+        target = self._commit_file(repo, path, upstream_text, "upstream document")
+        self._set_upstream(repo, target)
+        return repo, base, target
+
+    def test_sync_merge_may_carry_deterministic_document_rendering(self) -> None:
+        cases = (
+            (
+                "Run `python3 skills/ppt-master/scripts/total_md_split.py --input deck.md`.\n",
+                "Run `uvx ppt-master total-md-split --input deck.md`.\n",
+            ),
+            (
+                "Run `uv run scripts/total_md_split.py`.\n",
+                "Run `uvx ppt-master total-md-split`.\n",
+            ),
+            (
+                "Internal: `python3 scripts/legacy_tool.py --flag`.\n",
+                "Internal: `uv run scripts/legacy_tool.py --flag`.\n",
+            ),
+        )
+        for upstream, rendered in cases:
+            with self.subTest(upstream=upstream), tempfile.TemporaryDirectory() as temporary:
+                repo, base, target = self._predicate_b_repo(Path(temporary), upstream)
+                head = self._build_sync_merge(
+                    repo,
+                    base,
+                    target,
+                    resolve=lambda: self._write_and_add(repo, "docs/guide.md", rendered),
+                )
+                result = self._run_check(repo, base=base, head=head, expected_target=target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_new_upstream_document_may_carry_deterministic_rendering(self) -> None:
+        upstream = "Run `python3 skills/ppt-master/scripts/total_md_split.py`.\n"
+        rendered = "Run `uvx ppt-master total-md-split`.\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._predicate_b_repo(
+                Path(temporary), upstream, path="docs/new-guide.md", create_in_base=False
+            )
+            head = self._build_sync_merge(
+                repo,
+                base,
+                target,
+                resolve=lambda: self._write_and_add(repo, "docs/new-guide.md", rendered),
+            )
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_sync_merge_rejects_non_deterministic_document_rendering(self) -> None:
+        upstream = "Run `python3 skills/ppt-master/scripts/total_md_split.py`.\n"
+        rewritten = "Run `uvx ppt-master wrong-name`.\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._predicate_b_repo(Path(temporary), upstream)
+            head = self._build_sync_merge(
+                repo,
+                base,
+                target,
+                resolve=lambda: self._write_and_add(repo, "docs/guide.md", rewritten),
+            )
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("deterministic document rendering", result.stderr)
+
+    def test_allowlisted_document_still_requires_the_upstream_content(self) -> None:
+        upstream = "Run `python3 scripts/total_md_split.py`.\n"
+        rewritten = "Run `uvx ppt-master total-md-split`.\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._predicate_b_repo(
+                Path(temporary), upstream, path="docs/zh/upstream-sync.md"
+            )
+            head = self._build_sync_merge(
+                repo,
+                base,
+                target,
+                resolve=lambda: self._write_and_add(
+                    repo, "docs/zh/upstream-sync.md", rewritten
+                ),
+            )
+            result = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not carry the upstream content", result.stderr)
+            self.assertIn("non-overlay", result.stderr)
+
+    def test_document_rendering_is_deterministic_across_processes(self) -> None:
+        upstream = "Run `python3 skills/ppt-master/scripts/total_md_split.py`.\n"
+        rendered = "Run `uvx ppt-master total-md-split`.\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            repo, base, target = self._predicate_b_repo(Path(temporary), upstream)
+            head = self._build_sync_merge(
+                repo,
+                base,
+                target,
+                resolve=lambda: self._write_and_add(repo, "docs/guide.md", rendered),
+            )
+            first = self._run_check(repo, base=base, head=head, expected_target=target)
+            second = self._run_check(repo, base=base, head=head, expected_target=target)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(first.returncode, second.returncode)
+            self.assertEqual(first.stdout, second.stdout)
