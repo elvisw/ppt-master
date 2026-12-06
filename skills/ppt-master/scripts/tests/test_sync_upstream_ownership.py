@@ -188,7 +188,10 @@ class SyncUpstreamOwnershipTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Preflight OK", result.stdout)
 
-    def test_preflight_aborts_for_diverged_document_without_overlay(self) -> None:
+    def test_preflight_passes_for_diverged_document_without_overlay(self) -> None:
+        # Diverged documents are accepted by the boundary as a reviewed
+        # resolution, so the preflight must not abort them merely because the
+        # two sides changed the same file.
         def mutate(repo: Path) -> None:
             (repo / "docs" / "guide.md").write_text(
                 "Upstream: `python3 skills/ppt-master/scripts/legacy_cmd.py`.\n",
@@ -197,13 +200,12 @@ class SyncUpstreamOwnershipTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             repo, _ = self._preflight_repo(Path(temporary), mutate)
-            # Fork side also changed the same document since the upstream base.
             (repo / "docs" / "guide.md").write_text("Fork local guide\n", encoding="utf-8")
             run_git(repo, "add", ".")
             run_git(repo, "commit", "-m", "fork document change")
             result = run_bash(self.preflight, repo)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("diverged document", result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Preflight OK", result.stdout)
 
     def _new_repo(
         self,

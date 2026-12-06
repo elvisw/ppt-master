@@ -172,7 +172,9 @@ ABORT 条件时立即停止（不要 merge、不要产出 candidate、不要进�
 预检通过后才继续执行本步的合并脚本。
 
 ```bash
-# --- 合并前只读预检（§2 abort 指引）：命中即停止 ---
+# --- 合并前只读预检（§2 abort 指引）：只检测「类 A 无法移除映射」一类死锁 ---
+# diverged 文档不需要 abort：boundary 对 diverged 路径接受 reviewed resolution（非 first parent 即可），
+# 候选按 Step 4c 渲染后即可通过，因此本预检不再为 diverged .md 中断。
 if ! SYNC_STATE_DIR=$(git rev-parse --git-path ppt-master-sync); then
   echo "ABORT: unable to resolve the Git-internal sync state directory" >&2
   exit 1
@@ -196,27 +198,6 @@ while IFS=$'\t' read -r status path; do
     ABORT=1
   fi
 done < <(git diff --name-status --no-renames "$UPSTREAM_BASE" "$TARGET_SHA")
-UPSTREAM_CHANGED=$(git diff --name-only --no-renames "$UPSTREAM_BASE" "$TARGET_SHA")
-FORK_CHANGED=$(git diff --name-only --no-renames "$UPSTREAM_BASE" HEAD)
-while IFS= read -r path; do
-  [ -n "$path" ] || continue
-  case "$path" in *.md) ;; *) continue ;; esac
-  case "$path" in .github/*) continue ;; esac
-  case "$path" in
-    .opencode/command/sync-upstream.md|docs/zh/upstream-sync.md|docs/rules/code-style.md|docs/windows-installation.md|docs/superpowers/plans/2026-06-08-uvx-refactor.md|docs/superpowers/plans/2026-08-03-test-report-fixes.md|docs/superpowers/plans/2026-09-10-sync-upstream-ancestry.md|docs/superpowers/specs/2026-06-08-uvx-refactor-design.md)
-      continue ;;
-  esac
-  if awk -v p="$path" 'NF >= 2 && $1 == p { found = 1 } END { exit !found }' \
-      .github/upstream-overlay-paths.txt; then
-    continue
-  fi
-  if git show "$TARGET_SHA:$path" 2>/dev/null |
-      grep -Eiq 'python(3(\.[0-9]+)?)?(\.exe)?[[:space:]]+((\./)*(\$\{SKILL_DIR\}/|skills/ppt-master/|scripts/))'; then
-    echo "ABORT: diverged document $path needs uvx rendering but has no overlay entry." >&2
-    echo "       Predicate B only covers non-diverged paths; add an overlay entry via maintenance flow." >&2
-    ABORT=1
-  fi
-done < <(comm -12 <(printf '%s\n' "$UPSTREAM_CHANGED" | sort -u) <(printf '%s\n' "$FORK_CHANGED" | sort -u))
 if [ "$ABORT" -ne 0 ]; then
   echo "Preflight aborted before merge; no candidate was produced." >&2
   exit 1
