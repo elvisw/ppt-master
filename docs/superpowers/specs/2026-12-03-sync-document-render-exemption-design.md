@@ -95,14 +95,15 @@
 `.opencode/command/sync-upstream.md` Step 2 开头新增合并前只读预检：只读 Git 对象与 overlay 策略
 文件，命中以下情况立即停止并提示维护流，不 merge、不产出 candidate、不进入重跑循环：
 
-- 上游删除或重命名了 first-parent `cli.py` 已映射的命令脚本（类 A 只增不改，无法移除条目）；
-- 上游改了某 `.md`、同时 fork 侧自 `upstream_base` 起也改过该文件（diverged），且 target 内容含需要
-  uvx 改写的 legacy 调用，而 overlay 表没有该路径条目（谓词 B 只覆盖非 diverged 路径）。
+- 上游删除或重命名了 first-parent `cli.py` 已映射的命令脚本（类 A 只增不改，无法移除条目）。
 
-allowlist 精确路径与 `.github/**` 不在检测范围。预检约 40 行 shell，不新增 Python 模块、不修改 checker、
-不发网络请求。
+diverged 文档**不在** abort 范围：content boundary 对 diverged 路径本来就接受非 first-parent 的
+reviewed resolution，候选合并后按 Step 4c 渲染即可通过，不会死锁；最初版本曾对 diverged `.md`
+误报（2026-12-06 运行 `47714905767`），已在本设计记录并修正。allowlist 精确路径与 `.github/**`
+同样不在检测范围。预检约 30 行 shell，不新增 Python 模块、不修改 checker、不发网络请求。
 
 ## 决策记录
 
 - 2026-12-03：用户批准推进暂缓项；先抽离渲染器（`render_document` 纯函数），再落地谓词 B；abort 预检随后在同一维护 PR 补充。
 - 2026-12-03：同一维护 PR 补充合并前只读预检（§6），覆盖类 A 无法移除映射、diverged `.md` 无 overlay 两类残余死锁。
+- 2026-12-06：运行 `47714905767` 暴露 abort 预检对 diverged `.md` 的误报（`docs/faq.md`、`docs/zh/faq.md`）；确认 diverged 路径不需要 abort（reviewed resolution 本就允许），移除该检测项并补充回归测试。
