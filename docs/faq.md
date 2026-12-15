@@ -284,16 +284,9 @@ for the carrier and preservation boundaries.
 
 ## Q: Why are there no element animations? Were animations removed?
 
-Animations were not removed. Page transitions are on by default (`fade` 0.4s); per-element object
-animation is **off by default**—a page appears as a whole instead of having
-elements auto-cascade in one by one. Both are controlled by `svg_to_pptx.py`
-flags: `-t/--transition` for page-level and `-a/--animation` for element-level.
-The object registry includes entrance, emphasis, motion-path, and exit effects.
-`pptx_to_svg.py` also reconstructs exact current-registry page transitions and
-finite exact-duration object-animation rows into `animations.json`;
-unsupported source timing remains an explicit diagnostic.
+Animations were not removed. Standalone `svg_to_pptx.py` exports without `animations.json` keep page transitions on (`fade` 0.4s) and per-element object animation **off by default**—a page appears as a whole instead of having elements auto-cascade in one by one. Both are controlled by `svg_to_pptx.py` flags: `-t/--transition` for page-level and `-a/--animation` for element-level. The object registry includes entrance, emphasis, motion-path, and exit effects. `pptx_to_svg.py` also reconstructs exact current-registry page transitions and finite exact-duration object-animation rows into `animations.json`; unsupported source timing remains an explicit diagnostic.
 
-Use `-a auto` for deck-wide automatic entrances, a canonical effect for one deck-wide effect, or a project-level `animations.json` for explicit page/object timing. Default runs the custom stage for an existing sidecar, an explicit per-slide/per-object request, or an enabled effective Custom Animations outcome. Quick runs it when a sidecar or its active-context motion decision requires object-level work; recorded, self-running, or video-directed Quick delivery requires that stage unless the user explicitly requests static or page-transition-only playback. A deck-wide-only request can remain exporter flags. If none of these triggers applies, the `fade`/`none` defaults remain. The [Generate workflow](../skills/ppt-master/workflows/generate-pptx.md) and [Quick profile](../skills/ppt-master/workflows/profiles/quick-generate.md) define those triggers.
+During ordinary Generate runs (both Default and Quick, excluding Image to PPTX reconstruction and Beautify preservation), Speaker Notes and Custom Animations (`animations.json` with restrained entrances and Morph continuity) are enabled by default unless you request static (`--no-animations`) or transition-only (`-a none`, keeping page transitions) playback, or uncheck Custom Animations in Stage-2 Confirm UI. Use `-a auto` for deck-wide automatic entrances, a canonical effect for one deck-wide effect, or a project-level `animations.json` for explicit page/object timing. A deck-wide-only request can remain exporter flags. When custom motion is disabled and no sidecar applies, the `fade`/`none` defaults remain. The [Generate workflow](../skills/ppt-master/workflows/generate-pptx.md) and [Quick profile](../skills/ppt-master/workflows/profiles/quick-generate.md) define those triggers.
 
 ```bash
 uvx ppt-master svg-to-pptx <project> -t push       # different transition
@@ -326,7 +319,7 @@ No. PPT Master is a presentation workflow, not a model or a complete agent. It s
 
 If the results you've seen look mediocre, check your setup before concluding anything about the tool: What model? What context size? Was image generation enabled? PPT Master + Kimi K3.1 (or Gemini) at 1M context + `gpt-image-2.6-sunburst` / `gemini-nano-banana-3` images is a genuinely different experience from PPT Master + a small open-source model with no image API configured.
 
-> **Need model access?** For Kimi K3.1, project sponsor [Kimi Code](https://www.kimi.com/code/?aff=ppt-master) offers direct pay-as-you-go access; for multi-provider pay-as-you-go access across Gemini, GPT, Claude, and other mainstream models without a subscription, check sponsors [PackyCode](https://www.packyapi.ai/register?aff=ppt-master), [APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER) and [RunAPI](https://runapi.host/register?aff=WMLJ). See the [README](../README.md) for each sponsor's exclusive perks.
+> **Need model access?** For Kimi K3.1, project sponsor [Kimi Code](https://www.kimi.com/code/?aff=ppt-master) offers direct pay-as-you-go access; for multi-provider pay-as-you-go access across Gemini, GPT, Claude, and other mainstream models without a subscription, check sponsors [PackyCode](https://www.packyapi.ai/register?aff=ppt-master), [APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER) and [RunAPI](https://runapi.site/register?aff=WMLJ). See the [README](../README.md) for each sponsor's exclusive perks.
 
 One last thing: this is a free, solo-maintained open-source project. If it fits your needs, use it — I'm glad it helps; if it doesn't, pick another tool. Sincere feedback and suggestions are always welcome, because that's how the project gets a little better over time.
 
@@ -381,9 +374,11 @@ with unrelated material. After preparation, the current agent hand-authors
 checker, fixes every blocking error, and only then exports the final PPTX.
 
 Ordinary exporter capabilities remain available as needed, including native
-chart/table replacement, notes, motion, narration, and diagnostics. Notes,
-custom object animation, and narration start off; the agent may enable them when
-the request or deck needs them, without opening a confirmation flow. A
+chart/table replacement, notes, motion, narration, and diagnostics. For ordinary
+Quick generation, speaker notes and custom object animations (`animations.json`)
+start on by default (matching Default), while narration starts off; Image to
+PPTX and Beautify keep their profile-specific preservation defaults, and explicit
+user instructions always win. A
 default-path export writes the normal postflight report and snapshots
 `svg_output/` under `backup/`; an explicit output path keeps the ordinary
 no-backup behavior. Page count alone neither activates nor blocks quick

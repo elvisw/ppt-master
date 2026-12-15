@@ -27,6 +27,43 @@ from svg_to_pptx.native_objects.chart_xml import _chart_xml  # noqa: E402
 
 
 class OpaqueImageDerivativeTests(unittest.TestCase):
+    def test_alpha_weighted_contrast_and_blur_ignore_hidden_rgb(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            images = project / "images"
+            images.mkdir()
+            for operation, value in (("--contrast", "2"), ("--blur", "5")):
+                visible = []
+                for background in (0, 255):
+                    source = images / "source.png"
+                    output = images / f"{operation[2:]}{background}.png"
+                    with Image.new("RGBA", (31, 31), (background,) * 3 + (0,)) as image:
+                        image.paste((128, 128, 128, 255), (10, 10, 21, 21))
+                        image.save(source)
+                        mask = image.getchannel("A").tobytes()
+                    self.assertEqual(image_treat.main([
+                        str(project), source.name, "--output", output.name, operation, value,
+                    ]), 0)
+                    with Image.open(output) as result:
+                        self.assertEqual(result.getchannel("A").tobytes(), mask)
+                        visible.append(result.crop((10, 10, 21, 21)).tobytes())
+                        self.assertAlmostEqual(result.getpixel((10, 10))[0], 128, delta=4)
+                self.assertEqual(*visible)
+
+    def test_identity_jpeg_fit_preserves_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            images = project / "images"
+            images.mkdir()
+            source = images / "photo.jpg"
+            with Image.new("RGB", (13, 9), "red") as image:
+                image.save(source, quality=99)
+            for name, args in (("fit.jpg", []), ("changed.jpg", ["--brightness", "0.5"])):
+                self.assertEqual(image_treat.main([
+                    str(project), source.name, "--output", name, "--fit", "64x40", *args,
+                ]), 0)
+                self.assertEqual((images / name).read_bytes() == source.read_bytes(), not args)
+
     def _derive(self, image: Image.Image, *, transparent: bool) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -368,7 +405,7 @@ class NativeTableMixedRunAuditTests(unittest.TestCase):
         }
         root = ET.fromstring(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">'
-            '<g id="table" data-pptx-replace-with="table">'
+            '<g id="table" data-pptx-replace-with="table" data-pptx-bounds="100 100 600 100">'
             '<metadata type="application/json"/>'
             '<rect x="100" y="100" width="600" height="100" fill="none" stroke="#000000"/>'
             '<line x1="400" y1="100" x2="400" y2="200" stroke="#000000"/>'
