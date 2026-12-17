@@ -88,6 +88,8 @@ COMMANDS = {
     "align-embed-images":     "svg_finalize/align_embed_images.py",
     "stamp-native-fallbacks": "stamp_native_fallbacks.py",
     "text-measure":           "text_measure.py",
+    "data-visual-svg":        "data_visual_svg.py",
+    "diagram-fragment-svg":   "diagram_fragment_svg.py",
 }
 
 COMMAND_DESCRIPTIONS = {
@@ -168,6 +170,8 @@ COMMAND_DESCRIPTIONS = {
     "align-embed-images":     "Single-pass image alignment + Base64 embedding",
     "stamp-native-fallbacks": "Stamp native fallback baselines on chart/table prototypes",
     "text-measure":           "Measure and wrap text before writing SVG",
+    "data-visual-svg":        "生成原生图表与表格的数据可视化 SVG",
+    "diagram-fragment-svg":   "生成结构示意图片段 SVG",
 }
 
 # Alias names tolerated for documentation/backward compatibility. Must stay
