@@ -53,7 +53,7 @@
     "skills/ppt-master/references/canvas-formats.md": 1250,
     "skills/ppt-master/workflows/routing.md": 3000,
     "skills/ppt-master/references/artifact-ownership.md": 4500,
-    "skills/ppt-master/workflows/governance/failure-recovery.md": 2750,
+    "skills/ppt-master/workflows/governance/failure-recovery.md": 3000,
     "skills/ppt-master/workflows/stages/resume-execute.md": 1750,
     "skills/ppt-master/workflows/stages/refine-spec.md": 1500,
     "skills/ppt-master/workflows/stages/verify-charts.md": 2500,
@@ -189,7 +189,7 @@
       "max_tokens": 14000
     },
     "route.generate.planning": {
-      "description": "Generate-PPTX planning through Strategist, including the fixed capability-decision batch, complete Chart and Table expression vocabularies, and a conservative audit envelope for only the exact custom bases selected afterward; schemas and optional scaffolds are tool-consumed. Ceiling raised after BUDGET_LOAD_SET reported 116384 tokens.",
+      "description": "Generate-PPTX planning through Strategist, including the fixed capability-decision batch, complete Chart/Table and shared image/shape/structure expression vocabularies (read-only execution awareness), and a conservative audit envelope for only the exact custom bases selected afterward; schemas and optional scaffolds are tool-consumed.",
       "scope": "cumulative",
       "include": [
         "bootstrap.routing"
@@ -209,6 +209,9 @@
         "skills/ppt-master/templates/icons/README.md",
         "skills/ppt-master/templates/charts/chart-vocabulary.md",
         "skills/ppt-master/templates/tables/table-vocabulary.md",
+        "skills/ppt-master/references/image-layout-patterns.md",
+        "skills/ppt-master/references/preset-shape-vocabulary.md",
+        "skills/ppt-master/references/executor-structure.md",
         {
           "glob": "skills/ppt-master/references/modes/*.md",
           "exclude": [
@@ -451,7 +454,7 @@
       "max_tokens": 150000
     },
     "route.generate.planning-image": {
-      "description": "Generate-PPTX planning context after a non-none image source is proposed or confirmed; the image decision authority is already in the fixed planning context (image-layout files are Executor's). Ceiling raised after BUDGET_LOAD_SET reported 116384 tokens.",
+      "description": "Generate-PPTX planning context after a non-none image source is proposed or confirmed; the image decision authority and shared image-layout vocabulary are already in the fixed planning context (geometry math remains Executor's).",
       "scope": "cumulative",
       "include": [
         "route.generate.planning"
@@ -469,7 +472,7 @@
       "max_tokens": 130000
     },
     "route.generate.planning-ai": {
-      "description": "Generate-PPTX planning after AI imagery is confirmed; the fixed context already carries the resource-planning decision authorities (image-layout files are Executor's). Ceiling raised after BUDGET_LOAD_SET reported 116384 tokens.",
+      "description": "Generate-PPTX planning after AI imagery is confirmed; the fixed context already carries the resource-planning decision authorities and shared expression vocabularies (geometry math remains Executor's).",
       "scope": "cumulative",
       "include": [
         "route.generate.planning-image"
@@ -2418,6 +2421,10 @@
       {
         "glob": "skills/ppt-master/scripts/docs/image.md",
         "reason": "Standalone image-tool command reference; generation roles load the owning image contracts directly, and its formula renderer section is legacy-only."
+      },
+      {
+        "glob": "skills/ppt-master/scripts/docs/geo-map.md",
+        "reason": "Standalone geographic basemap tool reference; generation roles follow image-base.md for the minimal geo_map.py contract."
       },
       {
         "glob": "skills/ppt-master/templates/charts/charts_index.json",
