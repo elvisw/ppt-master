@@ -2,7 +2,7 @@
 
 # Executor Shape Composition Grammar
 
-Runtime grammar for Slide-local qualitative relationships built from native editable shapes (not a diagram catalog and unrelated to `pptx_structure.mode: structured`). Loaded in the Executor bundle; apply alongside [`topology-assembly.md`](./topology-assembly.md) on every `topology=yes` page.
+Runtime grammar for Slide-local qualitative relationships built from native editable shapes (not a diagram catalog and unrelated to `pptx_structure.mode: structured`). Loaded in the Executor bundle; apply alongside [`topology-assembly.md`](./topology-assembly.md) whenever spatial geometry carries `Relationships` (`topology=yes`, decided jointly with composition under [`executor-base.md`](./executor-base.md) §2.2).
 
 - **No Structure catalog**: never look up `structure/<key>`; derive geometry from content, §IX `Relationships`, and the active visual system.
 - **Model boundary**: value-driven geometry (including date/duration Gantt bars) routes to `executor-chart.md`; row × column grids route to `executor-table.md`.
@@ -27,6 +27,7 @@ When multiple atoms combine, decide how their topologies interact (shared field,
 - **Roles**: `field` (operating region) · `node` (semantic unit/stop/junction) · `spine` (directional scaffold) · `edge` (needed semantic connector) · `label` (attached copy/evidence) · `garnish` (removable accent).
 - **Operations**: `repeat` (matching peers) · `arrange` (order/alignment/rank) · `transform` (meaningful scale/rotation/fill/port change) · `connect` (edge when layout alone is insufficient) · `region` (partition/contain/intersect) · `attach` (bind labels/evidence).
 - **Construction gate**: decide per role whether direct/implicit content or drawn geometry serves best; materialize every drawn shape via [`native-shape-authoring.md`](./native-shape-authoring.md) §§1–2.1 (exact native primitive/preset → compound siblings → Boolean → necessary freeform).
+- **Schematic mechanism diagrams (sparingly)**: draw a minimalist native editable vector diagram only when a page explains an invisible mechanism that photography cannot show directly (such as airflow/ventilation, structural force paths, internal section circulation, or optical/signal flow) — never redraw an already-visible exterior silhouette as a crude sketch, never repeat a diagram box across peer slides by habit (typically 0–2 well-earned diagrams per deck), and never print internal authoring terms on the slide. Author inline as a grouped `<g>` of clean native primitives (`<path>` / `<line>` / `<rect>` / `<circle>` / `<polygon>`) with restrained strokes, dashed axes, and minimal fills, or reference an already-prepared `<project>/icons/custom/<name>.svg` (`data-icon-style="preserve-color"`; see [`executor-base.md`](./executor-base.md) §4). Every element exports as native PowerPoint geometry (`<a:custGeom>` / `<a:prstGeom>`) and complements — never replaces — 187 Office presets, Boolean contours, and subject-matched non-rectangular image clips (`M1`).
 
 ## 3. Construction Order
 

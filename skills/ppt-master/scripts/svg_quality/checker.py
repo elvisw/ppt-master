@@ -27,10 +27,12 @@ from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 
 from native_payloads import NativePayloadError, hydrate_native_payload_refs
+from pptx_to_svg.preset_shorthand import is_preset_shorthand, reject_preset_shorthands
 from pptx_workspace import (
     NATIVE_STRUCTURE_PATH,
     SOURCE_PPTX_PATH,
 )
+from project_management.spec_blocks import split_spec_blocks
 from slide_roster import discover_slide_svgs
 from svg_authoring_contract import canonical_authoring_errors
 from svg_authoring_view import (
@@ -40,6 +42,8 @@ from svg_authoring_view import (
     semantic_shape_foreign_children,
     semantic_shape_text_component,
 )
+from svg_finalize.icon_contract import icon_placeholders, preserves_icon_color, reject_icon_presets
+from svg_xml import is_svg_element
 
 from . import svg_contracts
 from .xml_support import (
@@ -71,10 +75,12 @@ from svg_to_pptx.canvas_contract import (
 
 try:
     from project_management.project_specs import (
+        IMAGE_TERMINAL_STATUSES,
         parse_spec_lock as _parse_spec_lock,
         parse_spec_lock_image_value as _parse_spec_lock_image_value,
     )
 except ImportError:
+    IMAGE_TERMINAL_STATUSES = {}
     _parse_spec_lock = None  # spec_lock anchor comparison will be skipped
     _parse_spec_lock_image_value = None
 
@@ -199,6 +205,8 @@ try:
         empty_clip_path_reason as _empty_clip_path_reason,
         estimate_single_line_text_frame_width as _estimate_single_line_text_frame_width,
         load_project_image_source as _load_project_image_source,
+        parse_project_nested_svg_crop as _parse_project_nested_svg_crop,
+        project_clip_path_errors as _project_clip_path_errors,
         project_image_errors as _project_image_errors,
         validate_single_line_text_run_advances as _validate_single_line_text_run_advances,
         validate_preset_geometry_metadata as _validate_preset_geometry_metadata,
@@ -213,6 +221,8 @@ except ImportError:
     _empty_clip_path_reason = None
     _estimate_single_line_text_frame_width = None
     _load_project_image_source = None
+    _parse_project_nested_svg_crop = None
+    _project_clip_path_errors = None
     _project_image_errors = None
     _validate_single_line_text_run_advances = None
     _validate_preset_geometry_metadata = None
@@ -417,10 +427,12 @@ except ImportError:
 
 try:
     from svg_finalize.embed_icons import (
+        parse_use_element as _parse_icon_use,
         resolve_icon_path as _resolve_icon_path,
         suggest_icon_name as _suggest_icon_name,
     )
 except ImportError:
+    _parse_icon_use = None
     _resolve_icon_path = None
     _suggest_icon_name = None
 
@@ -460,13 +472,45 @@ _CARRIED_RELATION_WORD_RE = re.compile(
 
 
 def count_carried_relationship_pages(design_spec_text: str) -> int:
-    """Count §IX ``Relationships`` lines naming order, link, parent, or membership."""
+    """Keep the legacy four-atom line count for callers without slide identities."""
     count = 0
     for line in design_spec_text.splitlines():
         match = _SPEC_RELATIONSHIPS_LINE_RE.match(line)
         if match and _CARRIED_RELATION_WORD_RE.search(match.group('value')):
             count += 1
     return count
+
+
+_PLAIN_RELATIONSHIPS_LINE_RE = re.compile(
+    r'^\s*-\s*Relationships\s*[:：]\s*(?P<value>.*)$', re.IGNORECASE,
+)
+_RELATIONSHIP_NONE_RE = re.compile(
+    r'^(?:none\b|(?:无|没有)(?:明确|显式)?(?:关系|关联)?(?=$|[（(，,。；;：:]))',
+    re.IGNORECASE,
+)
+_RELATIONSHIP_RE = re.compile(
+    r'(?P<negated>(?:没有|不存在|无|不|未)(?:明确|直接|任何|构成|形成)?\s*|\b(?:no|not|without)\s+)?'
+    r'(?:(?a:\b(?:order|link|parent|membership|contrast|overlap)\b)'
+    r'|顺序|先后(?:顺序)?|时序|序列|依次|递进|因果|关联|相连|连接|对应|依赖|映射'
+    r'|父子|上下级|层级|从属|隶属|归属|属于|同属|包含|分组|成员关系'
+    r'|并列|对照|对比(?!度)|重叠|交叠|交集|相交|交叉)',
+    re.IGNORECASE,
+)
+
+
+def _slide_relationship_status(block: str) -> str:
+    """Classify one slide without interpreting arbitrary prose as a relationship."""
+    status = 'unparsed'
+    for line in block.splitlines():
+        match = _SPEC_RELATIONSHIPS_LINE_RE.match(line) or _PLAIN_RELATIONSHIPS_LINE_RE.match(line)
+        if not match:
+            continue
+        value = match['value'].strip('`* ')
+        if _RELATIONSHIP_NONE_RE.match(value):
+            status = 'none'
+        elif any(not atom['negated'] for atom in _RELATIONSHIP_RE.finditer(value)):
+            return 'named'
+    return status
 
 
 _BARE_HEX_VALUE_RE = re.compile(
@@ -547,7 +591,8 @@ def _compact_preset_ancestor_paint(
     affected: list[tuple[str, tuple[str, ...]]] = []
     for group in root.iter():
         if (
-            _authored_preset_encoding(group) != 'compact'
+            not is_svg_element(group, root=root)
+            or _authored_preset_encoding(group) != 'compact'
             or _validate_authored_preset_group(group)
         ):
             continue
@@ -1225,7 +1270,7 @@ class SVGQualityChecker:
         canonical_authoring: bool = False,
     ):
         self.template_mode = template_mode
-        self._image_pixel_sizes: Dict[Path, Tuple[int, int]] = {}
+        self._image_pixel_sizes: Dict[Path, Tuple[float, float]] = {}
         self.scan_banner = True
         self.quick_generate = quick_generate
         self.canonical_authoring = canonical_authoring
@@ -1710,7 +1755,7 @@ class SVGQualityChecker:
         output_index: int,
         source_slide: int,
     ) -> Dict:
-        """Run only edited-text checks for one resolved round-trip page."""
+        """Check one resolved round-trip page, scoping text checks to edited text."""
         result = {
             'file': svg_path.name,
             'path': str(svg_path),
@@ -1734,6 +1779,8 @@ class SVGQualityChecker:
             content = source_bytes.decode('utf-8')
             root = self._parse_xml_root(content, result)
             if root is not None:
+                self._check_preset_shorthands(root, result)
+                self._check_icon_placeholders(root, svg_path, result)
                 self._check_viewbox(root, svg_path, result, None)
                 included_text_ids, unchanged_text_ids = (
                     self._roundtrip_text_diff_ids(
@@ -3119,8 +3166,48 @@ class SVGQualityChecker:
             current = parent_by_id.get(id(current))
         return False
 
+    @staticmethod
+    def _has_shaped_image_clip(
+        display_owner: ET.Element,
+        crop,
+        definitions: Dict[str, ET.Element],
+        duplicates: set[str],
+        parent_by_id: Dict[int, ET.Element],
+    ) -> bool:
+        """Count only a resolved, effective clip on this placement."""
+        target = crop.image if crop is not None and crop.image.get('clip-path') else display_owner
+        match = re.fullmatch(r'url\(#([^)]+)\)', target.get('clip-path', '').strip())
+        if not match or match[1] in duplicates or _project_clip_path_errors is None:
+            return False
+        clip = definitions.get(match[1])
+        if clip is None or clip.tag != f'{{{SVG_NS}}}clipPath':
+            return False
+        if _empty_clip_path_reason(target, definitions, parent_by_id):
+            return False
+
+        # Isolate this reference so an invalid sibling cannot suppress a valid clip.
+        instance = ET.Element(f'{{{SVG_NS}}}svg')
+        ET.SubElement(instance, f'{{{SVG_NS}}}defs').append(clip)
+        instance.append(display_owner)
+        try:
+            if _project_clip_path_errors(instance):
+                return False
+            if target is not display_owner:
+                # An inner clip uses the visible crop window in source coordinates.
+                frame = (crop.view_box_x, crop.view_box_y, crop.view_box_width, crop.view_box_height)
+            else:
+                style = _parse_inline_style(target.get('style'))
+                frame = tuple(
+                    _parse_project_geometry_length(style.get(key, target.get(key, '0')), key)
+                    for key in ('x', 'y', 'width', 'height')
+                )
+            return not _clip_path_is_noop_plain_rect(clip, *frame, parent_by_id)
+        except (ValueError, ArithmeticError):
+            # Contract checks own malformed geometry and its diagnostics.
+            return False
+
     def _carrier_image_receipt(self, root: ET.Element) -> Dict:
-        """Summarize visible image placements and their frame share."""
+        """Summarize visible placements, image treatments and frame share."""
         working_root, parent_by_id, images = self._visible_image_elements(root)
         viewbox = _parse_viewbox_values(working_root.get('viewBox') or '')
         canvas_area = (
@@ -3130,6 +3217,12 @@ class SVGQualityChecker:
         )
         frame_shares: List[float] = []
         filenames = set()
+        shaped_clips = nested_crops = 0
+        fit_modes = Counter({'meet': 0, 'slice': 0, 'none': 0})
+        definitions, duplicates = (
+            _project_definition_index(working_root)
+            if images and _project_definition_index is not None else ({}, set())
+        )
 
         for image in images:
             href = image.get('href') or image.get(f'{{{XLINK_NS}}}href') or ''
@@ -3147,6 +3240,23 @@ class SVGQualityChecker:
                 and _local_name(parent) == 'svg'
             ):
                 display_owner = parent
+            crop = None
+            try:
+                if display_owner is not image and _parse_project_nested_svg_crop is not None:
+                    crop = _parse_project_nested_svg_crop(display_owner, parent_by_id)
+                    nested_crops += 1
+                elif display_owner is image and _parse_project_image_aspect_ratio is not None:
+                    align, mode = _parse_project_image_aspect_ratio(image.get('preserveAspectRatio'))
+                    fit_modes['none' if align == 'none' else mode] += 1
+            except (ValueError, ArithmeticError):
+                pass  # Invalid transports and fits have no inferred treatment.
+            if (
+                definitions
+                and (display_owner is image or crop is not None)
+                and self._has_shaped_image_clip(display_owner, crop, definitions, duplicates, parent_by_id)
+            ):
+                shaped_clips += 1
+
             try:
                 x = float(display_owner.get('x') or '0')
                 y = float(display_owner.get('y') or '0')
@@ -3167,6 +3277,9 @@ class SVGQualityChecker:
 
         return {
             'placements': len(images),
+            'shaped_clips': shaped_clips,
+            'nested_crops': nested_crops,
+            'fit_modes': dict(fit_modes),
             'files': sorted(filenames),
             'max_frame_share': round(max(frame_shares), 4) if frame_shares else 0.0,
         }
@@ -5920,10 +6033,7 @@ class SVGQualityChecker:
 
     def _check_icon_placeholders(self, root: ET.Element, svg_path: Path, result: Dict) -> None:
         """Check that <use data-icon="..."> placeholders resolve."""
-        placeholders = [
-            elem for elem in root.iter()
-            if _local_name(elem).lower() == 'use' and elem.get('data-icon') is not None
-        ]
+        placeholders = icon_placeholders(root)
         if not placeholders:
             return
 
@@ -5993,16 +6103,25 @@ class SVGQualityChecker:
                             f"{icon_name}={raw_instance_sw}"
                         )
 
-            if icon_name in seen:
+            try:
+                _parse_icon_use(elem)
+            except ValueError as exc:
+                result['errors'].append(f'Icon {icon_name}: {exc}')
                 continue
-            seen.add(icon_name)
+
+            # One local drawing can be used both as original artwork and as
+            # a recolored glyph. Validate the geometry in each requested mode.
+            key = (icon_name, preserves_icon_color(elem))
+            if key in seen:
+                continue
+            seen.add(key)
 
             try:
                 icon_path, _ = _resolve_icon_path(icon_name, icons_dir)
             except ValueError as exc:
                 result['errors'].append(str(exc))
                 continue
-            if not icon_path.exists():
+            if not icon_path.is_file():
                 suggestion = (
                     _suggest_icon_name(icon_name, icons_dir)
                     if _suggest_icon_name is not None else None
@@ -6018,11 +6137,18 @@ class SVGQualityChecker:
                 continue
             try:
                 icon_root = ET.parse(icon_path).getroot()
+                reject_icon_presets(icon_root, source=str(icon_path))
                 hydrated = hydrate_native_payload_refs(icon_root, icon_path)
-            except (OSError, ET.ParseError, NativePayloadError) as exc:
+            except (OSError, ET.ParseError) as exc:
+                result['errors'].append(f'Icon {icon_name}: cannot read SVG: {exc}')
+                continue
+            except NativePayloadError as exc:
                 result['errors'].append(
                     f"Icon {icon_name} has invalid native payload metadata: {exc}"
                 )
+                continue
+            except ValueError as exc:
+                result['errors'].append(str(exc))
                 continue
             if _project_mask_errors is not None:
                 result['errors'].extend(
@@ -6033,7 +6159,7 @@ class SVGQualityChecker:
             # asset's actual expanded strokes once, including root defaults.
             if _expand_use_data_icons is not None:
                 expanded = ET.Element('svg')
-                ET.SubElement(expanded, 'use', {'data-icon': icon_name})
+                ET.SubElement(expanded, 'use', elem.attrib)
                 try:
                     _expand_use_data_icons(expanded, icons_dir)
                 except (OSError, ValueError) as exc:
@@ -6104,16 +6230,25 @@ class SVGQualityChecker:
             f"{preview}{suffix}"
         )
 
+    @staticmethod
+    def _check_preset_shorthands(root: ET.Element, result: Dict) -> None:
+        """Report unexpanded presets before validating native geometry or injecting icons."""
+        try:
+            reject_preset_shorthands(root, source=result.get('file', ''))
+        except ValueError as exc:
+            result['errors'].append(str(exc))
+
     def _check_preset_geometry_metadata(
         self,
         root: ET.Element,
         result: Dict,
     ) -> None:
         """Validate round-trip preset metadata with the exporter's parser."""
+        self._check_preset_shorthands(root, result)
         marked = [
             elem
             for elem in root.iter()
-            if (
+            if is_svg_element(elem, root=root) and not is_preset_shorthand(elem, root=root) and (
                 elem.get('data-pptx-prst') is not None
                 or elem.get('data-pptx-frame') is not None
                 or elem.get('data-pptx-geometry-status') is not None
@@ -6148,10 +6283,7 @@ class SVGQualityChecker:
             for error in _validate_preset_geometry_metadata(elem, geometry_context):
                 issues.add(f'{label} has invalid PPTX shape metadata: {error}')
         if _validate_authored_preset_tree is None:
-            if any(
-                elem.get(_AUTHORING_ATTR) is not None
-                for elem in root.iter()
-            ):
+            if any(elem.get(_AUTHORING_ATTR) is not None for elem in marked):
                 issues.add(
                     'Unable to import authored PPTX preset validator'
                 )
@@ -6161,7 +6293,7 @@ class SVGQualityChecker:
         if _resolve_preset_preview_hash is None:
             issues.add('Unable to import PPTX preset preview fingerprint validator')
         else:
-            for elem in root.iter():
+            for elem in marked:
                 if (
                     _local_name(elem) != 'g'
                     or elem.get('data-pptx-object') not in {'shape', 'connector'}
@@ -6192,7 +6324,7 @@ class SVGQualityChecker:
         ):
             expanded = [
                 elem.get('id') or '(no id)'
-                for elem in root.iter()
+                for elem in marked
                 if _authored_preset_encoding(elem) == 'expanded'
                 and not _validate_authored_preset_group(elem)
             ]
@@ -6243,7 +6375,7 @@ class SVGQualityChecker:
         relevant: set[ET.Element] = set()
 
         def mark_relevant(element: ET.Element) -> bool:
-            found = element.get('data-pptx-prst') is not None
+            found = is_svg_element(element, root=root) and element.get('data-pptx-prst') is not None
             for child in element:
                 found = mark_relevant(child) or found
             if found:
@@ -7382,7 +7514,8 @@ class SVGQualityChecker:
         ):
             for group in root.iter():
                 if (
-                    _authored_preset_encoding(group) != 'compact'
+                    not is_svg_element(group, root=root)
+                    or _authored_preset_encoding(group) != 'compact'
                     or _validate_authored_preset_group(group)
                 ):
                     continue
@@ -7916,12 +8049,13 @@ class SVGQualityChecker:
             if tag == 'use' and elem.get('data-icon') is not None:
                 if next_special or warnings_added >= 5:
                     return
-                if (elem.get('data-icon-style') or '').strip().lower() == 'preserve-color':
+                if preserves_icon_color(elem):
                     return
                 ux = _parse_float(elem.get('x'), 0.0)
                 uy = _parse_float(elem.get('y'), 0.0)
-                uw = _parse_float(elem.get('width'), 24.0)
-                uh = _parse_float(elem.get('height'), 24.0)
+                size = _parse_float(elem.get('size'), 24.0)
+                uw = _parse_float(elem.get('width'), size)
+                uh = _parse_float(elem.get('height'), size)
                 if ux is None or uy is None or not uw or not uh:
                     return
                 bg = _bg_at_point(ux + ntx + uw / 2.0, uy + nty + uh / 2.0)
@@ -9496,17 +9630,22 @@ class SVGQualityChecker:
     def _measure_image_pixels(
         self,
         paths: set[Path] | None,
-    ) -> Tuple[int, int] | None:
-        """Return the EXIF-oriented pixel size of the first readable file."""
+    ) -> Tuple[float, float] | None:
+        """Return the SVG viewport or EXIF-oriented raster size used at export."""
         for path in sorted(paths or ()):
             cached = self._image_pixel_sizes.get(path)
             if cached is not None:
                 return cached
             try:
-                from PIL import Image, ImageOps  # type: ignore
-                with Image.open(path) as image:
-                    oriented = ImageOps.exif_transpose(image)
-                    size = (int(oriented.width), int(oriented.height))
+                if path.suffix.lower() == '.svg' and _dml_read_image_size is not None:
+                    width, height = _dml_read_image_size(path.read_bytes())
+                    if width is None or height is None:
+                        continue
+                    size = (width, height)
+                else:
+                    from PIL import Image, ImageOps  # type: ignore
+                    with Image.open(path) as image:
+                        size = ImageOps.exif_transpose(image).size
             except Exception:  # noqa: BLE001 - unreadable files are reported elsewhere
                 continue
             if size[0] > 0 and size[1] > 0:
@@ -9517,7 +9656,7 @@ class SVGQualityChecker:
     @staticmethod
     def _stretch_deviation(
         geometry: Tuple[float, float, float, float] | None,
-        source_size: Tuple[int, int] | None,
+        source_size: Tuple[float, float] | None,
     ) -> float | None:
         """Return how far a ``none`` placement departs from the source aspect."""
         if geometry is None or source_size is None:
@@ -9644,32 +9783,8 @@ class SVGQualityChecker:
                 "image hrefs so every placement closes through Design Spec "
                 "§VIII and spec_lock.md.",
             ))
-        valid_acquisitions = {
-            'ai',
-            'web',
-            'user',
-            'formula',
-            'placeholder',
-            'slice',
-        }
-        valid_statuses = {
-            'pending',
-            'failed',
-            'generated',
-            'sourced',
-            'rendered',
-            'needs-manual',
-            'existing',
-            'placeholder',
-        }
-        terminal_by_acquisition = {
-            'ai': {'generated', 'needs-manual'},
-            'web': {'sourced', 'needs-manual'},
-            'user': {'existing', 'needs-manual'},
-            'formula': {'rendered', 'needs-manual'},
-            'placeholder': {'placeholder'},
-            'slice': {'generated', 'needs-manual'},
-        }
+        non_terminal = {'pending', 'failed'}
+        valid_statuses = non_terminal.union(*IMAGE_TERMINAL_STATUSES.values())
         current_image_contract = (
             any('Crop Policy' in row for row in rows)
             or any(
@@ -9723,7 +9838,7 @@ class SVGQualityChecker:
                     "or no-crop.",
                 ))
 
-            if acquire not in valid_acquisitions:
+            if acquire not in IMAGE_TERMINAL_STATUSES:
                 self._illustration_issues.append((
                     'error',
                     'planned_image_invalid_acquisition',
@@ -9739,7 +9854,7 @@ class SVGQualityChecker:
                     f"Status {row.get('Status', '').strip()!r}.",
                 ))
                 continue
-            if status in {'pending', 'failed'}:
+            if status in non_terminal:
                 self._illustration_issues.append((
                     'error',
                     'planned_image_not_terminal',
@@ -9747,8 +9862,8 @@ class SVGQualityChecker:
                     f"Status {row.get('Status', '').strip()!r}; finish the "
                     "owning acquisition or mark it Needs-Manual before export.",
                 ))
-            elif status not in terminal_by_acquisition[acquire]:
-                expected = ', '.join(sorted(terminal_by_acquisition[acquire]))
+            elif status not in IMAGE_TERMINAL_STATUSES[acquire]:
+                expected = ', '.join(sorted(IMAGE_TERMINAL_STATUSES[acquire]))
                 self._illustration_issues.append((
                     'error',
                     'planned_image_status_mismatch',
@@ -9768,8 +9883,7 @@ class SVGQualityChecker:
         placed_rows = [
             row for row in rows
             if self._row_type(row).lower() not in {'illustration sheet', 'source'}
-            and self._row_acquire(row)
-            in {'ai', 'web', 'user', 'formula', 'placeholder', 'slice'}
+            and self._row_acquire(row) in IMAGE_TERMINAL_STATUSES
         ]
         rows_by_filename = {
             self._row_filename(row): row
@@ -10711,14 +10825,16 @@ class SVGQualityChecker:
 
     def _carrier_receipt_summary(self) -> Dict:
         """Aggregate factual per-page carrier receipts for compact review."""
-        receipts = [
-            result.get('info', {}).get('carrier_receipt')
+        checked = [
+            result
             for result in self.results
             if result.get('info', {}).get('carrier_receipt')
         ]
         totals = Counter({
             'text_elements': 0,
             'image_placements': 0,
+            'shaped_clips': 0,
+            'nested_crops': 0,
             'icons': 0,
             'svg_geometry_elements': 0,
             'preset_shapes': 0,
@@ -10731,6 +10847,7 @@ class SVGQualityChecker:
         })
         pages_with = Counter({
             'images': 0,
+            'shaped_clips': 0,
             'icons': 0,
             'presets': 0,
             'charts': 0,
@@ -10744,15 +10861,20 @@ class SVGQualityChecker:
         geometry_counts: Counter[str] = Counter()
         preset_names: Counter[str] = Counter()
         native_objects: Counter[str] = Counter()
+        image_fit_modes = Counter({'meet': 0, 'slice': 0, 'none': 0})
         image_frame_shares: List[float] = []
 
-        for receipt in receipts:
+        for result in checked:
+            receipt = result['info']['carrier_receipt']
             images = receipt['images']
             geometry = receipt['geometry']
             native = receipt['native_objects']
             effects = receipt.get('effects', {})
             totals['text_elements'] += receipt['text_elements']
             totals['image_placements'] += images['placements']
+            totals['shaped_clips'] += images.get('shaped_clips', 0)
+            totals['nested_crops'] += images.get('nested_crops', 0)
+            image_fit_modes.update(images.get('fit_modes', {}))
             totals['icons'] += receipt['icons']
             totals['preset_shapes'] += geometry['preset_shapes']
             totals['page_frame_elements'] += geometry['page_frame_elements']
@@ -10764,6 +10886,8 @@ class SVGQualityChecker:
             if images['placements']:
                 pages_with['images'] += 1
                 image_frame_shares.append(images['max_frame_share'])
+            if images.get('shaped_clips'):
+                pages_with['shaped_clips'] += 1
             if receipt['icons']:
                 pages_with['icons'] += 1
             if geometry['preset_shapes']:
@@ -10791,42 +10915,55 @@ class SVGQualityChecker:
             if image_frame_shares
             else []
         )
+        relationships = self._relationship_page_counts(checked)
         return {
             'scope': 'informational-not-a-quota',
-            'pages': len(receipts),
+            'pages': len(checked),
             'totals': dict(totals),
             'pages_with': dict(pages_with),
-            'relationship_pages': self._relationship_page_count(),
+            'relationship_pages': relationships['named'] if relationships is not None else None,
+            'relationship_none_pages': relationships['none'] if relationships is not None else None,
+            'relationship_unparsed_pages': relationships['unparsed'] if relationships is not None else None,
             'geometry_elements': dict(sorted(geometry_counts.items())),
             'preset_names': dict(sorted(preset_names.items())),
             'native_objects': dict(sorted(native_objects.items())),
+            'image_fit_modes': dict(image_fit_modes),
             'image_page_max_frame_share_range': frame_share_range,
         }
 
-    def _relationship_page_count(self) -> int | None:
-        """Count design_spec §IX pages whose Relationships line names a carried relation.
-
-        The executor's receipt review compares pages carrying a preset or
-        connector against pages whose ``Relationships`` line names ``order``,
-        ``link``, ``parent``, or ``membership``; this reads that count from the
-        project's ``design_spec.md`` so the comparison is on the receipt. None
-        when no exact ``design_spec.md`` is present (Quick, templates).
-        """
-        paths = [
-            Path(result['path'])
-            for result in self.results
-            if result.get('path') and result.get('info', {}).get('carrier_receipt')
-        ]
-        if not paths:
+    def _relationship_page_counts(self, checked: List[Dict]) -> Counter[str] | None:
+        """Match checked SVG numbers to unique §IX slides, including partial rosters."""
+        slide_keys = set()
+        directory = None
+        for result in checked:
+            path = Path(result.get('path') or '')
+            number = re.match(r'([0-9]+)', path.stem)
+            if not number or (directory is not None and path.parent != directory):
+                return None
+            directory = path.parent
+            key = f"slide:{int(number[1]):02d}"
+            if key in slide_keys:
+                return None
+            slide_keys.add(key)
+        if directory is None:
             return None
-        spec_path = self._resolve_project_path(paths[0]) / 'design_spec.md'
+        spec_path = self._resolve_project_path(directory) / 'design_spec.md'
         if not spec_path.is_file():
             return None
         try:
-            text = spec_path.read_text(encoding='utf-8')
-        except OSError:
+            text = spec_path.read_text(encoding='utf-8-sig')
+            blocks = split_spec_blocks(text).blocks
+        except (OSError, ValueError):
             return None
-        return count_carried_relationship_pages(text)
+        counts = Counter()
+        for block in blocks:
+            key = block.key.partition('~')[0]
+            if block.kind != 'slide' or key not in slide_keys:
+                continue
+            if key != block.key:  # Duplicate slide number in the outline.
+                return None
+            counts[_slide_relationship_status(text[block.start:block.end])] += 1
+        return counts if sum(counts.values()) == len(slide_keys) else None
 
     def _print_carrier_receipt_summary(self) -> None:
         """Print a compact actual-use receipt without a score or threshold."""
@@ -10842,6 +10979,11 @@ class SVGQualityChecker:
             f"  Pages: {receipt['pages']} | text: {totals['text_elements']} | "
             f"images: {totals['image_placements']} | icons: {totals['icons']}"
         )
+        if receipt['relationship_pages'] is not None:
+            print(
+                f"  Relationship pages: {receipt['relationship_pages']} (checked §IX slides) | "
+                f"none={receipt['relationship_none_pages']}, unparsed={receipt['relationship_unparsed_pages']}"
+            )
         print(
             f"  Geometry: SVG elements {totals['svg_geometry_elements']} | "
             f"native presets {totals['preset_shapes']} | "
@@ -10849,6 +10991,13 @@ class SVGQualityChecker:
             f"marker uses {totals['marker_uses']}"
         )
         pages_with = receipt['pages_with']
+        if totals['image_placements']:
+            fits = receipt['image_fit_modes']
+            print(
+                f"  Image treatments: shaped clips {totals['shaped_clips']} "
+                f"(pages {pages_with['shaped_clips']}) | nested crops {totals['nested_crops']} | "
+                f"fit meet={fits['meet']}, slice={fits['slice']}, none={fits['none']}"
+            )
         print(
             f"  Effects: inline emphasis {totals['inline_emphasis_runs']} "
             f"(pages {pages_with['inline_emphasis_runs']}) | "
@@ -10871,16 +11020,7 @@ class SVGQualityChecker:
             else '(none)'
         )
         print(f"  Presets: {preset_text}")
-        relationship_pages = receipt.get('relationship_pages')
-        preset_pages = pages_with['presets']
-        if relationship_pages is None:
-            print(f"  Pages carrying a preset or connector: {preset_pages}")
-        else:
-            print(
-                f"  Relationship pages: {relationship_pages} "
-                "(§IX names order / link / parent / membership) | "
-                f"pages carrying a preset or connector: {preset_pages}"
-            )
+        print(f"  Pages carrying a preset or connector: {pages_with['presets']}")
         image_range = receipt['image_page_max_frame_share_range']
         if image_range:
             print(
