@@ -2,7 +2,7 @@
 """
 PPT Master - Declarative Preset Shorthand Expander
 
-Expand concise inline SVG preset shorthands (``<rect data-pptx-preset="..."/>``
+Expand concise inline SVG preset shorthands (``<rect>``, framed ``<g>``,
 and ``<clipPath id="..." data-pptx-preset="..." data-pptx-frame="..."/>``) into
 canonical authored preset ``<g data-pptx-authoring="preset">`` and
 ``<clipPath><path .../></clipPath>`` fragments without altering untouched markup
@@ -34,6 +34,7 @@ from svg_write_guard import guarded_svg_replace, reject_svg_symlinks
 from svg_xml import SVG_NS, SvgElementSpan, is_svg_element, svg_element_spans
 
 from .preset_authoring import (
+    CONNECTOR_ENDPOINT_ATTRS,
     _ADJUSTMENT_PREFIX,
     _EDITOR_ANNOTATION_ATTRS,
     _ID_RE,
@@ -69,6 +70,7 @@ _SHAPE_ALLOWED_ATTRS = frozenset({
     "data-pptx-shape-name",
     "transform",
     "filter",
+    *CONNECTOR_ENDPOINT_ATTRS,
     *_STYLE_ATTRS,
     *MARKER_ATTRS,
     *_TEMPLATE_ATOM_ATTRS,
@@ -357,7 +359,7 @@ def _normalize_marker(value: str) -> str:
 def _restore_metadata(fragment: str, elem: ET.Element, namespace: str | None) -> str:
     extra = {
         name: elem.attrib[name]
-        for name in (*_TEMPLATE_ATOM_ATTRS, *_EDITOR_ANNOTATION_ATTRS)
+        for name in (*_TEMPLATE_ATOM_ATTRS, *_EDITOR_ANNOTATION_ATTRS, *CONNECTOR_ENDPOINT_ATTRS)
         if name in elem.attrib
     }
     if namespace is not None:
@@ -376,11 +378,13 @@ def _render_shorthand_element(
 ) -> tuple[str, str]:
     """Validate one shorthand element and return ``(kind, canonical_fragment)``."""
     tag = _local_name(elem.tag)
-    if tag not in {"rect", "clipPath"}:
+    if tag not in {"rect", "g", "clipPath"}:
         raise ValueError(
-            f"{PRESET_SHORTHAND_ATTR} is supported only on <rect> (shapes/connectors) "
+            f"{PRESET_SHORTHAND_ATTR} is supported only on <rect>, framed <g> (shapes/connectors) "
             f"and <clipPath> (image clips), got <{tag}>"
         )
+    if tag == "g" and "data-pptx-frame" not in elem.attrib:
+        raise ValueError('Preset <g> requires data-pptx-frame="X Y W H". Use shape x/y/width/height only on <rect>.')
     if list(elem) or (elem.text or "").strip():
         raise ValueError(
             f"Preset shorthand <{tag}> must be empty (no children, comments, processing instructions or text)"
