@@ -102,6 +102,9 @@ COMMANDS = {
     "text-measure":           "text_measure.py",
     "data-visual-svg":        "data_visual_svg.py",
     "diagram-fragment-svg":   "diagram_fragment_svg.py",
+    "mermaid-to-svg":         "mermaid_to_svg.py",
+    "svg-components":         "svg_components.py",
+    "svg-draft":              "svg_draft.py",
 }
 
 COMMAND_DESCRIPTIONS = {
@@ -184,6 +187,9 @@ COMMAND_DESCRIPTIONS = {
     "text-measure":           "Measure and wrap text before writing SVG",
     "data-visual-svg":        "生成原生图表与表格的数据可视化 SVG",
     "diagram-fragment-svg":   "生成结构示意图片段 SVG",
+    "mermaid-to-svg":         "将 Mermaid 子集编译为原生可编辑 SVG",
+    "svg-components":         "展开项目本地 SVG 组件实例",
+    "svg-draft":              "生成程序化矢量草图片段",
 }
 
 # Alias names tolerated for documentation/backward compatibility. Must stay
