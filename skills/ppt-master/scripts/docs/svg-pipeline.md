@@ -60,10 +60,9 @@ or JSON into Office shapes and bound connectors. Use `--check-only` for fit or
 
 ## Project-local SVG components
 
-Use [`svg_components.py`](../svg_components.py) for local illustrations or repeated geometry within
-hand-authored pages. Each entry in `<project>/svg_components.json` takes exactly
-one source, an inline `"template"` or a project-relative `"file"` such as
-`{"file":"fragments/hardware.svg"}`. Expansion reads SVG only and never runs scripts.
+For each local illustration or repeated fragment in `<project>/svg_components.json`,
+choose either an inline `"template"` or a project-relative `"file"` such as
+`{"file":"fragments/hardware.svg"}`. [Expansion](../svg_components.py) never runs scripts.
 
 ```bash
 uvx ppt-master svg-components describe
@@ -71,8 +70,7 @@ uvx ppt-master svg-components expand <project_path>
 uvx ppt-master svg-components expand <project_path>/svg_output/01.svg
 ```
 
-`describe` prints the manifest format, instance syntax and supported elements as JSON.
-For example, a local label with a required string and optional numeric default uses
+`describe` prints JSON for the manifest, stubs and supported elements.
 
 ```json
 {
@@ -96,27 +94,27 @@ Place an empty group in `svg_output/` at the intended paint order.
    data-pptx-component-x="80" data-pptx-component-params='{"caption":"R&amp;D"}'/>
 ```
 
-- Each `params` field defaults to `string` and is required unless it declares a
-  matching `default`. Use finite numbers for `number`. Reserved `x` and `y` are
-  translation offsets, initially zero. Override each axis once through instance
-  JSON or `data-pptx-component-x` / `data-pptx-component-y`. Offsets use up to two
-  decimals and apply between the stub transform and the fragment's local transform.
-  Keep root bounds in page coordinates.
-- Supply a UTF-8 `.svg` file containing a single `<g>` or an `<svg>` with optional
-  `<defs>` and one visible `<g>`. Use local coordinates without viewport scaling.
-  Absolute paths, `..`, symlinks, DTDs, external references, CSS, event handlers
-  and `data-pptx-*` attributes in files are unsupported.
-- Use plain shape and text fragments. Only parsed text and attribute values accept
-  `{{name}}`. Values are XML-escaped once. Expressions, raw markup insertion and
-  nested components are unsupported. Missing or unknown parameters, unknown
-  components, cycles, linked paths and unresolved ID conflicts fail before publication.
-- Expansion lifts gradients and clip paths into the slide's top-level `<defs>`
-  with per-instance IDs and rewrites local `url(#id)` references. File components
-  and templates with definitions also scope repeated or conflicting internal IDs.
-  Native clipping still applies only to images ([`svg-contract.md`](./svg-contract.md) §1.2).
-- Only stub spans and definition insertions change. IDs and bounds survive alongside
-  `data-pptx-component-expanded`. Repeated expansion leaves geometry untouched.
-  Edit it directly or restore an explicit stub. Downstream tools never read the manifest.
+- Parameters accept `string` (default type) or finite `number` and require values
+  unless given a matching `default`. Override reserved offsets `x` and `y` once per
+  axis via instance JSON or `data-pptx-component-x` / `-y`. Translation (default zero,
+  two decimals) sits between host and fragment transforms. Bounds use page coordinates.
+- Use one UTF-8 `<g>`, optionally inside `<svg>` with `<defs>`, in unscaled local
+  coordinates. Exclude absolute paths, `..`, symlinks, DTDs, external references,
+  CSS and events. Fragment `data-pptx-*` is limited to non-empty
+  `data-pptx-shape-name` on ordinary shapes and validated presets including
+  `Draft.preset()` ([`svg-contract.md`](./svg-contract.md) §1.5).
+- A preset root gains a plain `<g>` for instance ID, bounds, offsets and host transform.
+  Generate at target size. Stretching `chevron` with `scale(2 1)` produces `a:custGeom`
+  without adjustment handles.
+- Only text and attribute values accept `{{name}}` (escaped once). No expressions,
+  raw markup or nested components. Invalid parameters, unknown components,
+  unresolved ID conflicts and invalid assembled preset trees block publication.
+- Expansion lifts gradients and clips to slide `<defs>`, scopes IDs per instance
+  and rewrites `url(#id)`. Files and templates with definitions also scope repeated
+  or conflicting IDs. See [`svg-contract.md`](./svg-contract.md) §1.2 for image clipping.
+- Only stubs and new definitions change. Expanded groups retain IDs, bounds and
+  `data-pptx-component-expanded` across reruns. Edit ordinary geometry or restore
+  a stub. Downstream tools ignore the manifest.
 
 ## Procedural vector drafting (`svg_draft.py`)
 
@@ -490,17 +488,9 @@ in-place normalization tools:
 uvx ppt-master svg-authoring-view <authoring-dir> --refresh-summary
 ```
 
-This projection is separate from canonical preset authoring. New project SVGs
-and project-owned templates use the compact authored form: one atomic
-`<g data-pptx-authoring="preset">` owns the preset intent and base paint, with
-the registry-generated visible `<path>` layers as direct children. Quality
-check and export rerender the locked registry to validate that group, so the
-compact form has no hidden carrier, preview wrapper, or serialized preview
-fingerprint. `pptx_to_svg.py` continues to emit the expanded carrier/preview
-evidence required for import and round-trip decisions. The normative boundary
-is owned by [`shared-standards-core.md`](../../references/shared-standards-core.md) §1.5, with
-authoring guidance in
-[`native-shape-authoring.md`](../../references/native-shape-authoring.md).
+`pptx_to_svg.py` preserves expanded carrier/preview evidence for round trips.
+For new SVGs and templates see [`shared-standards-core.md`](../../references/shared-standards-core.md)
+§1.5 and the [registry checks](./svg-contract.md#15-authored-native-powerpoint-presets--machine-contract).
 
 ## Native connector bindings
 
@@ -1212,7 +1202,7 @@ Behavior:
 - For PPTX template-import workspaces, use `-s svg-flat` when you need a visual round-trip check. The layered `svg/` tree is the machine-readable template source and intentionally does not inline inherited master / layout decoration into each slide.
 - Native mode is strict about unsupported visual SVG elements: if a visual element cannot be represented or safely preserved, export fails with the SVG file, element tag, and position instead of silently dropping content. Dangerous compatibility export first applies the registry in `svg_compatibility.py`; it currently lowers a filter on an otherwise attribute-free one-child group whose child is a supported native filter target. The complete strict preflight then runs normally; every remaining contract, resource, conversion, relationship, or package error still blocks export.
 - Default export omitting `--pptx-structure` reads `spec_lock.md`. Free-design, brand-only, and `template_reuse_scope: style` releases declare `mode: flat`, omit Master/Layout mappings and SVG structure metadata, and materialize one clean project-owned Master plus one Blank Layout from the current lock. Deck/layout templates use `mode: structured` only for `template_reuse_scope: mirror|layout`, with explicit registered `pptx_masters` / `pptx_layouts` sets and one `page_pptx_layouts` assignment per page. Only Layouts listed in `pptx_layouts` register; this may be a subset of installed prototypes. Every page assignment must reference that set. An unused prototype registers only when explicitly listed; Quick without a lock registers only Layouts used by its pages. The checker uses the same dependency set for typed chart/table export hints.
-- On structured template routes, every page root repeats Master/Layout keys and picker names. Master/Layout fixed visuals are direct semantic atoms. Ordinary layer `<g>` elements are invalid; one validated compact authored-preset `<g>` emitted by `preset_shape_svg.py` is the sole group exception because it compiles to one native shape.
+- On structured template routes, every page root repeats Master/Layout keys and picker names. Master/Layout fixed visuals are direct semantic atoms. The only allowed layer `<g>` is a validated compact preset atom ([`pptx-structure-interface.md`](../../references/pptx-structure-interface.md) §2).
 - Every visible direct root `<g>` except a compact helper-authored preset atom requires root-coordinate `data-pptx-bounds`; nested bounds are ignored. The text-free preset atom remains top-level when standalone, uses `data-pptx-frame`, and never carries bounds. Frame/native metadata never replaces bounds on any other group; placeholder bounds also define the slot frame. Overlapping root-module bounding boxes are allowed for layered graphics (recorded as informational `overlapping_root_bounds`); the checker instead blocks per-line visible text collisions exceeding `1px` across non-exempt root modules and severe same-module collisions (structured slots, registered structural-role groups, wholly off-canvas Morph staging groups, and unchanged mirror source geometry are excluded). Checker compares root bounds with `viewBox`, estimable descendant text—including the canonical direct first line plus later positioned tspan form—with its module using DrawingML wrapping headroom, and every estimable visible text carrier directly with the root `viewBox` before that headroom. Images, shapes, paths, `<use>`, effects, and object frames are excluded from module containment. Per side, ≤`1px` is ignored; module overflow ≤`5%` warns and >`5%` fails, while larger page text overflow always fails. Bounds never clip/reflow; unestimable visible text warns. A wholly off-canvas direct-root Morph endpoint may opt out of page containment with `data-pptx-morph-staging="true"`; it still needs valid module bounds, retained Morph uses an explicit pair, and partial overflow remains blocking.
 - Missing required root bounds fails on final pages/templates and under `--template-mode`; references warn until adapted.
 - On structured template routes, each normal slot is a direct root `<g id>` with semantic type, positive design-zone bounds, and exactly one compatible carrier. Composite `object` slots use explicit proxy binding; zero-slot Layouts are valid. Flat pages keep all SVG objects Slide-local.
@@ -1325,7 +1315,7 @@ The import-only normalization and transparency boundary are owned by
 
 ```bash
 uvx ppt-master pptx-delivery-check deck.pptx
-uvx ppt-master pptx-delivery-check deck.pptx --json --pdf deck.pdf
+uvx ppt-master pptx-delivery-check deck.pptx --json --pdf deck.pdf --odp deck.odp
 ```
 
 The read-only audit prints the full v1 JSON report by default. Use `--json`
@@ -1336,6 +1326,10 @@ for one line with `status`, `blocking_count`, `warning_count`, per-category
   IDs and XML references, slide and timing order, shape and animation IDs,
   animation targets, integer geometry and RGB colors. A screen preset that
   conflicts with the slide dimensions produces a warning.
+- Checks per-slide animation ergonomics without external tools, warning on
+  `animation_click_overload` (`> 8` `clickEffect` triggers on a slide or
+  `> 2.5 × slide_count` deck-wide) and `animation_target_fragmentation`
+  (`> 30` distinct animated `spid` targets on a slide).
 - Checks connector preset compatibility on `p:cxnSp`, endpoint order, uniqueness,
   same-slide `p:sp` targets and site indices against the target's preset or
   explicit connection table.
@@ -1347,14 +1341,38 @@ for one line with `status`, `blocking_count`, `warning_count`, per-category
   more than 3 pt outside a page and missing extractable slide text. It compares
   static runs in slide order after Unicode normalization, ignoring whitespace,
   symbols and chart internals. Missing PyMuPDF skips PDF checks with a warning.
+- Optional `--odp` inspects an Impress round-trip `.odp` (`content.xml`, stdlib
+  only) for page count alignment, dropped per-slide transitions or animations
+  (`odp_transition_dropped` / `odp_animation_dropped`), and severe effect-count
+  reduction (`odp_animation_count_reduced` advisory).
+
+## `pptx_preview.py`
+
+Render a finished `.pptx` into a review bundle using an isolated temporary
+LibreOffice profile (`-env:UserInstallation=...`, safe under concurrent runs).
+
+```bash
+uvx ppt-master pptx-preview deck.pptx [--out-dir review] [--odp] [--dpi 150] [--json]
+```
+
+- Converts to PDF (adding per-slide TOC bookmarks from PPTX slide titles when
+  PyMuPDF is installed; pass `--no-pdf-toc` to skip), numbered slide PNGs via
+  `pdftoppm` with PyMuPDF fallback, and a framed contact sheet
+  (`contact_sheet.png` or `--contact-sheet PATH`).
+- Optional `--odp [PATH]` also exports an Impress `.odp` for
+  `pptx_delivery_check.py --odp`. `--json` prints compact paths and counts.
 
 ## `visual_review.py`
 
 Pure render-and-validate tool for the [`visual-review`](../../workflows/stages/visual-review.md) stage; it never edits SVGs and reads no rubric rule.
 
 ```bash
-uvx ppt-master visual-review <project_path> [--pages <token> ...] [--server-url http://127.0.0.1:<P>]
+uvx ppt-master visual-review <project_path> [--pages <token> ...] [--contact-sheet [PATH]] [--server-url http://127.0.0.1:<P>]
 ```
+
+- Optional `--contact-sheet [PATH]` combines successful slide PNGs into one
+  framed, aspect-preserving overview grid (`<project>/.preview/contact_sheet.png`
+  when `PATH` is omitted) and records `contact_sheet` in the JSON summary.
 
 - Requires `playwright` plus chromium and a running live-preview server for the same project; without `--server-url` it discovers the port from `<project>/live_preview/lock.json`, and in either case validates `/api/health` against the target project and rejects a server for another project.
 - Output PNG matches the live-preview browser (inlined `<use data-icon>`, resolved `<image href>`); the root SVG `viewBox` is the canvas source of truth, and each successful page record carries `view_box`, `width` / `height`, and raster `png_width` / `png_height`; output dimensions equal that record's raster size. A record with `"all_background": true` rendered to a blank surface.
@@ -1450,9 +1468,9 @@ existing fixed advances for monospaced faces.
   is re-estimated with the rates. Quick projects have no Design Spec, so
   the column stays empty there and the table says so. The checker's overflow
   diagnostic prints that line's average px per character, which is not a
-  reusable rate. A lock role without its own
-  `<role>_family` resolves to `title_family` when the role name contains
-  `title` or `numeral`, otherwise to `body_family`. Add `--outline` to include
+  reusable rate. Without `<role>_family`, lock roles matching `cover` or
+  `chapter` exactly or containing `title` or `numeral` use `title_family`.
+  Others use `body_family`. Both fall back to `font_family`. Add `--outline` to include
   the longest planned line per mapped role from Design Spec §IX; a Content
   value joined by spaced `·`, `•`, `|`, `/` separators or by semicolons counts
   each block as its own line.
@@ -1494,11 +1512,21 @@ Warnings are advisory and require no modification or acknowledgement. Only error
 block the quality gate.
 
 `--receipt json` writes the full fingerprinted report and prints one compact JSON
-object on stdout, with or without `--json`. It includes `stage`, `status`, `ok`,
-`report_path`, `files_checked`, `blocking_count`, `warning_count` (introduced),
-`mechanical_auto_count`, `mechanical_fix_cmd` (null when unavailable)
-and aggregate `carriers` (zero counters omitted from maps). Identical errors in `blocking` share a record with
-`file`, `rule`, `message`, `fix_hint` and `count`. A pass returns an empty list.
+object to stdout regardless of `--json`. It includes `stage`, `status`, `ok`,
+`report_path`, `files_checked`, `blocking_count`, `mechanical_auto_count`,
+`mechanical_fix_cmd` (null if unavailable) and aggregate `carriers` (maps omit
+zero counts). `blocking` lists `file`, `rule`, `message`, `fix_hint` and `count`
+per distinct error (`[]` on success).
+
+`warning_summary` groups introduced warnings by `rule` and `repair_kind`.
+Each group reports `count` (including repeats), `sample` (first message) and
+`files` (unique SVG basenames, `project/filename` under `--all`). Counts sum to
+`warning_count`. Project-level warnings add no files (`files: []` for
+project-only groups).
+
+In `carriers.totals`, read `expressive_preset_shapes` (excluding connectors,
+`rect`, `roundRect`, `ellipse`) alongside `shaped_clips` (visible clipped images,
+including preset silhouettes).
 
 The default `--receipt text` preserves human stdout. Legacy `--json` still writes
 the report with this text summary. `--json-output` overrides its location in text

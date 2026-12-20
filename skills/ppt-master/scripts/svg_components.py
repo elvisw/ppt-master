@@ -39,6 +39,7 @@ configure_utf8_stdio()
 
 from compact_svg_coordinates import format_coordinate  # noqa: E402
 from fragment_batch import load_fragment_object  # noqa: E402
+from pptx_to_svg.preset_authoring import validate_authored_preset_group, validate_authored_preset_tree  # noqa: E402
 from slide_roster import discover_slide_svgs  # noqa: E402
 from svg_write_guard import guarded_svg_batch, reject_svg_symlinks  # noqa: E402
 from svg_xml import (  # noqa: E402
@@ -56,14 +57,16 @@ _MANIFEST = "svg_components.json"
 _PARAMS = COMPONENT_ATTR + "-params"
 _EXPANDED = COMPONENT_ATTR + "-expanded"
 _INPUTS = {COMPONENT_ATTR, _PARAMS, COMPONENT_ATTR + "-x", COMPONENT_ATTR + "-y"}
-_TAGS = {"g", "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "tspan"}
+_SHAPE_NAME = "data-pptx-shape-name"
+_SHAPE_TAGS = {"g", "rect", "circle", "ellipse", "line", "polyline", "polygon", "path"}
+_TAGS = _SHAPE_TAGS | {"text", "tspan"}
 _CHILDREN = {
     "svg": {"defs", "g"},
     "g": (_TAGS - {"tspan"}) | {"defs"},
     "text": {"tspan"}, "tspan": {"tspan"},
     "defs": {"linearGradient", "radialGradient", "clipPath"},
     "linearGradient": {"stop"}, "radialGradient": {"stop"},
-    "clipPath": _TAGS - {"g", "text", "tspan"},
+    "clipPath": _SHAPE_TAGS - {"g"},
 }
 _SLOT_RE = re.compile(r"\{\{([\w.-]+)\}\}|\{\{|\}\}")
 _URL_RE = re.compile(r"""url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)""", re.IGNORECASE)
@@ -140,33 +143,67 @@ def _template(name, spec, project):
             defs.extend(block)
             parent.remove(block)
     group = root
+    inherited = {}
     if root.tag == "svg":
         if len(root) != 1:
             raise ValueError(f"{name}: supply exactly one visible <g> inside <svg>")
         group = root[0]
         group.tail = None
-        for key, value in root.items():
-            if key not in {"id", "viewBox", "width", "height", "x", "y", "version", "preserveAspectRatio"}:
-                group.attrib.setdefault(key, value)
+        inherited = root.attrib
+    if group.get("data-pptx-authoring") == "preset":
+        # Keep inherited SVG attributes, placement and instance metadata off the atomic preset.
+        wrapper = ET.Element("g")
+        wrapper.append(group)
+        group = wrapper
+    for key, value in inherited.items():
+        if key not in {"id", "viewBox", "width", "height", "x", "y", "version", "preserveAspectRatio"}:
+            group.attrib.setdefault(key, value)
     if not any(node.tag not in {"g", "tspan"} for node in group.iter()):
         raise ValueError(f"{name}: template must contain geometry or text")
     if "file" in spec:
         # Only the importer may mark a group. A batch of marks can be one
         # compound path, which the native converter would otherwise flatten.
         for node in group.iter("g"):
-            if node.get("id") and len(node) == 1:
+            if node.get("id") and len(node) == 1 and node.get("data-pptx-authoring") != "preset":
                 node.set("data-pptx-object", "group")
     return group, defs
+
+
+_PRESET_ATOM_ATTRS = frozenset({
+    "data-pptx-authoring",
+    "data-pptx-prst",
+    "data-pptx-frame",
+    "data-pptx-object",
+})
+
+
+def _is_preset_atom_attr(node, attr, in_preset_atom):
+    if node.tag == "g" and node.get("data-pptx-authoring") == "preset":
+        return attr in _PRESET_ATOM_ATTRS or attr.startswith("data-pptx-av-")
+    return in_preset_atom and node.tag == "path" and attr == "data-pptx-path-index"
 
 
 def _validate_fragment(name, root):
     if component_stubs(root):
         raise ValueError(f"{name}: nested or recursive components are forbidden. Inline the geometry.")
+    preset_atoms = {
+        node for node in root.iter()
+        if node.tag == "g" and node.get("data-pptx-authoring") == "preset"
+    }
+    preset_children = {child for atom in preset_atoms for child in atom}
+    for atom in preset_atoms:
+        errors = validate_authored_preset_group(atom)
+        if errors:
+            raise ValueError(f"{name}: invalid preset fragment: {'; '.join(errors)}")
     for node in root.iter():
         for child in node:
             if child.tag not in _CHILDREN.get(node.tag, ()):
                 raise ValueError(f"{name}: invalid <{child.tag}> inside <{node.tag}>")
-        for attr in node.attrib:
+        for attr, value in node.items():
+            if attr == _SHAPE_NAME and node.tag in _SHAPE_TAGS and value.strip():
+                continue
+            if _is_preset_atom_attr(node, attr, node in preset_children):
+                continue
             if (attr.lower().startswith(("on", "data-pptx-", "{"))
                     or attr.lower() in {"style", "class", "href", "display", "visibility"}):
                 raise ValueError(f"{name}: unsupported template attribute {attr!r}")
@@ -246,7 +283,10 @@ def _render(stub, components):
         if node.tail:
             node.tail = _SLOT_RE.sub(substitute, node.tail)
         for attr, value in node.items():
-            node.set(attr, _SLOT_RE.sub(substitute, value))
+            value = _SLOT_RE.sub(substitute, value)
+            if attr == _SHAPE_NAME and not value.strip():
+                raise ValueError(f"{name}: {_SHAPE_NAME} cannot be blank after substitution")
+            node.set(attr, value)
     x, y = (_position(stub, params, spec, axis) for axis in ("x", "y"))
     if (x, y) != ("0", "0"):
         group.set("transform", f"translate({x} {y}) {group.get('transform', '')}".rstrip())
@@ -338,6 +378,9 @@ def _materialize(source, root, stubs, components):
     result = b"".join([*chunks, source[offset:]])
     host = ET.fromstring(result)
     reject_component_stubs(host, source="Expanded SVG")
+    errors = validate_authored_preset_tree(host)
+    if errors:
+        raise ValueError(f"Invalid preset after component expansion: {'; '.join(errors)}")
     ids = Counter(e.get("id") for e in host.iter() if e.get("id"))
     for key, count in ids.items():
         if count > 1:

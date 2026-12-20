@@ -594,6 +594,50 @@ class DiagramFragmentTests(unittest.TestCase):
                 self.assertEqual(diagnostic["frame"], spec["frame"])
                 self.assertIn("frame", diagnostic["issues"][0]["message"])
 
+    def test_describe_multiple_preserves_single_schemas(self) -> None:
+        catalog = json.loads(_invoke("describe")[1])
+        expected = {}
+        for kind in ("sequence", "hierarchy"):
+            schema = {k: v for k, v in catalog.items() if k not in diagram_fragment_svg.INPUTS or k == kind}
+            single = json.dumps(schema, ensure_ascii=False, separators=(",", ":")) + "\n"
+            self.assertEqual(_invoke("describe", kind), (0, single, ""))
+            expected[kind] = schema
+        code, out, err = _invoke("describe", *expected)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out), {"items": expected})
+
+    def test_describe_unknown_kind_never_prints_partial_schemas(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+            diagram_fragment_svg.main(["describe", "sequence", "unknown_kind"])
+        self.assertEqual((caught.exception.code, out.getvalue()), (2, ""))
+        self.assertIn("unknown_kind", err.getvalue())
+
+    def test_object_frame_preserves_geometry_and_retry_size(self) -> None:
+        frame = dict(height=477, x=60, width=760, y=157)
+        args = ("render", "--input", "-", "--json-summary")
+        expected = _invoke(*args, stdin=json.dumps(_spec(frame=[60, 157, 760, 477])))
+        self.assertEqual(expected[0], 0, expected[2])
+        self.assertEqual(_invoke(*args, stdin=json.dumps(_spec(frame=frame))), expected)
+
+        tiny = dict(frame, width=20, height=10)
+        error = self._error(_spec(frame=tiny))
+        self.assertEqual(error["frame"], tiny)
+        self.assertEqual(error["min_required"], self._error(_spec(frame=[60, 157, 20, 10]))["min_required"])
+        tiny.update(error["min_required"])
+        code, _, err = _invoke("render", "--input", "-", "--check-only", stdin=json.dumps(_spec(frame=tiny)))
+        self.assertEqual((code, err), (0, ""))
+
+    def test_invalid_object_frames_are_rejected(self) -> None:
+        valid = dict(x=60, y=157, width=760, height=477)
+        for frame in (
+            dict(valid, extra=3), dict(x=60, y=157, height=477), dict(valid, width=0),
+            dict(valid, height=-1), dict(valid, x=False), dict(valid, y="157"),
+            dict(valid, width=True), dict(valid, x=math.nan), dict(valid, y=math.inf),
+        ):
+            with self.subTest(frame=frame):
+                self._error(_spec(frame=frame))
+
     def test_describe_file_stdin_check_only_and_repeatability(self) -> None:
         all_kinds = ("sequence", "hierarchy", "swimlane", "cycle", "quadrant", "pyramid", "compare",
                      "grid", "columns", "relation", "wordcloud")
@@ -757,6 +801,27 @@ class DiagramFragmentTests(unittest.TestCase):
         self.assertEqual(len(xml.findall(".//a:stCxn[@idx='3']", NS)), 3)
         self.assertEqual(len(xml.findall(".//a:endCxn[@idx='1']", NS)), 3)
         self.assertEqual(len(xml.findall(".//p:cxnSp/p:spPr/a:prstGeom[@prst='straightConnector1']", NS)), 1)
+
+    def test_preset_layout_options_preflight_and_render_the_same_nodes(self) -> None:
+        nodes = [{"id": name, "title": name.title()} for name in ("plan", "build", "review")]
+        for options, preset in (
+            ({"kind": "pyramid"}, "trapezoid"),
+            ({"kind": "sequence", "variant": "funnel"}, "trapezoid"),
+            ({"kind": "sequence", "variant": "ribbon-overlap"}, "parallelogram"),
+            ({"kind": "cycle", "variant": "segmented-ring"}, "blockArc"),
+            ({"kind": "cycle", "variant": "circle-arrows"}, "blockArc"),
+            ({"kind": "sequence", "direction": "horizontal", "item_style": "chevron", "connector": "interlock"},
+             "chevron"),
+            ({"kind": "sequence", "direction": "horizontal", "item_style": "homePlate", "connector": "interlock"},
+             "homePlate"),
+        ):
+            with self.subTest(options=options):
+                spec = _spec(nodes=nodes, **options)
+                code, out, err = _invoke("render", "--input", "-", "--check-only", stdin=json.dumps(spec))
+                self.assertEqual(code, 0, err)
+                root, summary = self._render(spec)
+                self.assertEqual(summary, json.loads(out))
+                self.assertEqual(len(root.findall(f".//g[@data-pptx-prst='{preset}']")), len(nodes))
 
     def test_presets_keep_even_seams_through_native_export(self) -> None:
         for style in ("chevron", "homePlate"):
