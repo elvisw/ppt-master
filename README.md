@@ -15,7 +15,7 @@
   <a href="https://www.star-history.com/hugohe3/ppt-master"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/badge?repo=hugohe3/ppt-master&type=rank&theme=dark" /><img alt="Star History Rank" src="https://api.star-history.com/badge?repo=hugohe3/ppt-master&type=rank" width="186" height="55" /></picture></a>
 </p>
 
-English | [中文](./README_CN.md)
+English | [Simplified Chinese](./README_CN.md)
 
 > **Fork notice**: This repository is a fork of [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master), maintained by [elvisw](https://github.com/elvisw). The fork replaces the upstream clone + `pip install` + `python3` script-call setup with a unified `uvx ppt-master <command>` CLI (70+ subcommands) published on PyPI — your AI agent runs it for you. Apart from installation, using the tool is the same as the original project: describe what you want in natural language, and follow the Quick Start below. The sponsor and donation information below belongs to the original author (Hugo He) and benefits the original project, not this fork.
 >
@@ -31,6 +31,8 @@ English | [中文](./README_CN.md)
 >
 > The `uvx` wheel bundles the skill, scripts, and templates (including the icon library); dependencies resolve automatically. The `uvx` runner needs [uv](https://docs.astral.sh/uv/) on your machine — if your agent reports it's missing, just ask it to install uv. The Git-clone / ZIP / marketplace paths below are the upstream install paths and remain fully supported.
 
+> [!IMPORTANT]
+> **📢 Upgrade strongly recommended (`v8.x` and later):** As modern models grow steadily stronger in reasoning and visual design, older architectures built around heavy upfront planning and rigid style catalogs no longer fit how new models perform best. `v8.0` rebuilds the core workflow and local Python slide engine — one-pass generation by default, leaner context, and unrestricted creative headroom — producing **higher-quality, more consistent native PowerPoint decks with significantly fewer tokens than before**. Existing users should update promptly (see [Updating Later](#updating-later)).
 **Updates from the original author (Hugo He)**
 
 > 💼 **I'm open to new opportunities.** Investment background (CPA · CPV · Consulting Engineer), also building AI tools and open source. Happy to talk about any opportunity: [heyug3@gmail.com](mailto:heyug3@gmail.com) · [hehugo.com](https://www.hehugo.com/).
@@ -52,7 +54,7 @@ This project is kept free and open source with the support of <a href="https://w
 
 Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this project! [Kimi K3](https://platform.kimi.ai/docs/guide/kimi-k3-quickstart) is the world's first open 3T-class model, featuring native vision and a 1-million-token context window. With PPT Master, K3 can understand source materials such as PDFs, DOCX files, and web pages, identify key points, structure the narrative, and generate a natively editable PPTX that you can continue refining in PowerPoint.
 
-**Try a [Kimi Code plan](https://www.kimi.com/code/?aff=ppt-master) ([中文站](https://www.kimi.com/code/?aff=ppt-master) | [Global](https://www.kimi.ai/code/?aff=ppt-master)), or access the API through the Kimi Open Platform ([中文站](https://platform.kimi.com?aff=ppt-master) | [Global](https://platform.kimi.ai?aff=ppt-master)).**
+**Try a [Kimi Code plan](https://www.kimi.com/code/?aff=ppt-master) ([Chinese site](https://www.kimi.com/code/?aff=ppt-master) | [Global](https://www.kimi.ai/code/?aff=ppt-master)), or access the API through the Kimi Open Platform ([Chinese site](https://platform.kimi.com?aff=ppt-master) | [Global](https://platform.kimi.ai?aff=ppt-master)).**
 
 <hr>
 
@@ -73,7 +75,7 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
 
 </details>
 
-> **Editable is already table stakes — what sets PPT Master apart is native depth.** It delivers a real PowerPoint: slide masters, native shapes, and data-backed charts and tables — neither flat text boxes nor a filled-in template. It structures your argument first and designs page by page second, while **continuously converging with PowerPoint itself** as new native capabilities land each release. In form, it's a local workflow that runs inside any agent-capable AI tool: hand the AI your topic or source files and get a `.pptx` generated on your machine — local data, no platform or model lock-in. How it works and where the limits are → [Product Positioning](#product-positioning).
+> **Editable is already table stakes — what sets PPT Master apart is native depth.** It delivers a real PowerPoint: themes and slide masters, native shapes, data-backed charts and tables, native equations, and OOXML motion — neither flat text boxes nor a filled-in template. By default it unifies content structuring and page-by-page visual design in one pass, with an opt-in constraint-first confirmation mode whenever you want explicit upfront control, while **continuously converging with PowerPoint itself**. In form, it's a local workflow that runs inside any agent-capable AI tool: hand the AI your topic or source files and get a `.pptx` generated on your machine — local data, no platform or model lock-in. How it works and where the limits are → [Product Positioning](#product-positioning).
 
 <p align="center">
   <a href="#quick-start"><strong>Quick Start</strong></a> ·
@@ -123,29 +125,27 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
 
 ## Product Positioning
 
-**Native depth means how much of PowerPoint's real object model you actually get.** Native shapes and connectors with live adjustment handles, data-backed charts and tables on demand, and the full text, picture, fill, and effect system — click any element and edit it as a first-class PowerPoint object. Through the template or structured route, it also produces decks with real slide masters and layouts (`p:sldMaster` / `p:sldLayout` inheritance).
+**Native depth means how much of PowerPoint's real object model you actually get.** Native shapes and connectors with live adjustment handles, data-backed charts and tables on demand, native OMML math equations, and the full text, picture, fill, and effect system — click any element and edit it as a first-class PowerPoint object. Even in free design, export derives real PowerPoint theme colors and fonts (`theme1.xml`) from the finished slides; through the template or structured route, it also produces decks with real slide masters and layouts (`p:sldMaster` / `p:sldLayout` inheritance).
 
 That depth is **a direction of travel, not a static checklist.** PPT Master's north star is steady convergence with PowerPoint itself — integrating more native capabilities release after release to narrow the gap between what AI generates and what you would build by hand. The [PowerPoint ↔ SVG Mapping Guide](./docs/powerpoint-svg-mapping.md) documents exact coverage feature by feature — SmartArt is a deliberate omission, not a gap.
 
-In practice, it runs as a workflow ("skill") inside any agent-capable AI tool: ask in chat — "make a deck from this PDF" — and it handles analysis, design, and export locally into a natively editable `.pptx`. No coding required; you do three things — install Python, open an AI tool, drop in your material.
+In practice, it runs as a workflow ("skill") inside any agent-capable AI tool: ask in chat — "make a deck from this PDF" — and **Quick Mode** runs by default to analyze sources, author slides, verify rendered previews, and export a natively editable `.pptx` locally in one pass; ask to confirm constraints upfront, supply a reference document, or review an outline first to enter **Guided Mode**. No coding required; you do three things — install Python, open an AI tool, drop in your material.
 
-Generating a new deck from source documents is the main pipeline, but not the only route: PPT Master can also distill reusable brand, style, layout, or deck templates from your references, fill an existing `.pptx` with new content while preserving its design, or add native transitions, animations, and narration to a finished deck — each route with an explicit preservation contract. How to use each capability → [Getting Started](./docs/getting-started.md).
+Generating a new deck from source documents is the main pipeline, but not the only route: PPT Master can also **match the visual style and layout cues of 1–N reference `.pptx` decks for a one-off new deck without mixing old content**, distill recurring reusable brand / style / layout / deck workspaces, fill an existing `.pptx` with new content while preserving its design, or add native transitions, animations, and narration to a finished deck — each route with an explicit preservation contract. How to use each capability → [Getting Started](./docs/getting-started.md).
 
 On top of that native depth, this form comes with three promises:
 
 - **Transparent, predictable cost** — free and open source; the only cost is your AI model usage, with no PPT subscription on top
 - **Data stays local** — apart from AI model calls and the search, image, and speech services you choose to enable, the entire pipeline runs on your machine
-- **No platform lock-in** — bring your own agent and model. DeepSeek, Kimi, Gemini, GPT, and Claude all work, from fast, affordable DeepSeek-Flash to long-context flagships
+- **No platform lock-in** — bring your own agent and model. DeepSeek, Kimi, Gemini, GPT, and Claude all work, from fast models to long-context flagships
 
 Why you'd choose it, and where it isn't the right fit → [Why PPT Master](./docs/why-ppt-master.md); the long-term capability boundaries behind these promises → [Project Positioning](./docs/project-positioning.md).
 
 > [!IMPORTANT]
 > ### This is a tool, not a wishing well
-> **You no longer need an expensive flagship model.** Any mainstream model can handle the workflow. In v7.3.0, PPT Master's local Python tools calculate layouts for 39 native infographic structures, measure CJK and Latin text, and keep Excel-backed charts and native tables in sync with their previews.
+> **Mainstream models handle the workflow comfortably — and `v8.0` makes them both more consistent and far lighter on tokens.** The local Python slide engine handles grid layout, exact CJK and Latin text measurement, 39 data-chart/infographic and map generators, keeps Excel-backed charts and native tables synchronized with previews, and runs draft render verification before publishing to `exports/`.
 >
-> The [10-deck DeepSeek-Flash Showcase](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash) ranges from a guide to the Dunhuang murals to a quantum computer blueprint. These publication-ready decks averaged **about 24 Qoder credits per deck off-peak and 60 at peak**. PPT Master is open source and handles the layout work. You can review the content and fine-tune every shape, chart, and table directly in PowerPoint.
->
-> Choose any model that fits your budget. If a fast, affordable model like DeepSeek-Flash already delivers the decks shown above, stepping up to a stronger frontier model — such as Kimi K3.1, Gemini, GPT, or Claude — pushes the ceiling even higher, especially on very long documents or finely tailored writing. Optional AI image generation can add custom visuals to photo-heavy decks.
+> PPT Master is open source and handles the layout and packaging work so you can focus on the message and fine-tune every shape, chart, and table in PowerPoint. The [10-deck DeepSeek-Flash Showcase](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash) above (averaging about 24 Qoder credits off-peak and 60 at peak on the prior architecture) already demonstrates what a fast model can produce; `v8.x` trims context overhead and removes unnecessary style locks, while frontier models — such as Kimi K3.1, Gemini, GPT, or Claude — push the ceiling even higher on long documents and demanding presentations. Optional web search and AI imagery add visual assets where needed.
 
 ---
 
@@ -308,7 +308,7 @@ pip install -r requirements.txt
 > /plugin install ppt-master@ppt-master
 > ```
 >
-> Both install paths above only fetch the skill files (not the full repo); you still need to `pip install -r requirements.txt` from the installed location for the post-processing scripts to run.
+> Both install paths above only fetch the skill files (not the full repo); install Python dependencies from the directory containing `SKILL.md` (for plugin-root installs under `skills/`, run `python3 -m pip install -r "ppt-master/requirements.txt"`; for single-skill directory installs, run `python3 -m pip install -r requirements.txt`).
 
 ### 4. Create
 
@@ -326,56 +326,28 @@ You: Please create a PPT from projects/q3-report/sources/report.pdf
 You: Please turn the following into a PPT: [paste your content here...]
 ```
 
-By default—unless you explicitly request quick generation—the AI first confirms
-the design spec:
+**[Quick Mode](./docs/getting-started.md#quick-mode) runs by default.** The AI follows your requirements, chooses the remaining design details, and takes the source material through authoring, verification, and PPTX export in one pass.
+
+**[Guided Mode](./docs/getting-started.md#guided-mode) starts on request.** Ask to confirm constraints upfront, supply a reference spec document, or review the outline before authoring.
 
 ```
-AI:  Sure. Let's confirm the design spec:
-     [Template] B) Free design
-     [Format]   PPT 16:9
-     [Pages]    8-10 pages
-     ...
+You: Make a 5-slide deck from projects/q3-report/sources/report.pdf. Confirm my constraints and show me the outline before creating slides.
 ```
 
-The AI handles everything — content analysis, visual design, SVG generation, and PPTX export.
+> **Output** — Find your editable DrawingML deck in `exports/<name>_<timestamp>.pptx`. Guided Mode also runs a separate preview step for `svg_final/`. Charts and tables ship as editable shapes by default. Pass `--native-charts-and-tables` for data-backed PowerPoint Chart / Table objects with **Edit Data** and the filename suffix `_native_charts_tables.pptx`. Formulas compile to editable OMML for PowerPoint 2010+. See the [FAQ](./docs/faq.md) for backups, notes, animations, narration, and compatibility.
 
-**Quick generation (skip the confirmation round trip):** say so explicitly and the AI goes straight to authoring and export.
-
-```
-You: Quickly generate a 5-page deck from projects/q3-report/sources/report.pdf — no need to confirm with me
-```
-
-Whatever you state explicitly is followed; whatever you leave unspecified the agent decides on its own instead of asking. It still converts sources, fills factual gaps, applies the shared visual baseline, and uses images/icons/native shapes/charts/tables/PowerPoint-native inline or block formulas as needed — it drops interaction and durable planning, not presentation capability. It is one-pass and non-resumable, and there is no `svg_final/` preview. Full guide → [Quick mode](./docs/getting-started.md#quick-mode).
-
-> **Output:** the deck lands in `exports/<name>_<timestamp>.pptx` as natively editable DrawingML; the default flow also writes self-contained page previews to `svg_final/`. Charts and tables ship as editable shapes by default; pass `--native-charts-and-tables` for data-backed PowerPoint Chart / Table objects with **Edit Data**, saved as a separate `_native_charts_tables.pptx`. Formulas compile to editable OMML for PowerPoint 2010+. Backups, notes, animation and narration switches, and the non-PowerPoint boundaries → [FAQ](./docs/faq.md).
-
-> **Already have a `.pptx` you want to reuse?** Give the AI the deck and material and ask it to "fill this deck with the new content" — Edit Native PPTX keeps the design and unchanged pages byte-for-byte, edits chosen pages, supports selection/reordering, and can add notes or narration. See the [FAQ](./docs/faq.md) and [workflow](./skills/ppt-master/workflows/edit-native-pptx.md).
+> **Already have one or more `.pptx` files?** Just describe your goal: (1) keep the existing slide shell and fill/edit selected slides → ask to "fill this deck with the new content" (unchanged slides stay byte-for-byte); (2) **reference 1–N `.pptx` decks for one-off visual style and layout with new content** → pass both and the AI isolates visual cues without mixing old content; (3) build a recurring reusable template workspace → ask to create a reusable template. See the [FAQ](./docs/faq.md).
 
 > **Something went wrong?** If the AI loses context, ask it to read `skills/ppt-master/SKILL.md`; for everything else, check the **[FAQ](./docs/faq.md)** — it covers model selection, layout issues, export problems, and more. Continuously updated from real user reports.
 
 ### 5. Image Acquisition (Optional)
 
-Two paths for non-user images, mixable per image in the same deck:
+Non-user images support both **AI generation** and **web image search**, mixable per subject in the same deck:
 
-**A) AI generation** — use the agent host's native image tool when available, or `image_gen.py` with `IMAGE_BACKEND` plus the provider's `*_API_KEY`. Host-native generation needs no separate provider image API key; ask the agent to use its own image tool. Run `uvx ppt-master image-gen --list-backends` for the configured-provider path. `gpt-image-2.6-sunburst` is the current OpenAI default.
+- **AI generation (`auto` default)**: prefers your configured provider API (`IMAGE_BACKEND` + provider `*_API_KEY` in `.env`; OpenAI defaults to `gpt-image-2.6-sunburst`), and automatically falls back to the agent host's native image tool (no separate image API key needed) when no API is configured or an API call fails; `api`, `host-native`, and `manual` can also be chosen explicitly. Run `uvx ppt-master image-gen --list-backends` to list backends.
+- **Web search (subject-aware)**: generic stock photography, textures, and mood scenes run through `image_search.py --batch` (works zero-config via Openverse / Wikimedia; free `PEXELS_API_KEY` / `PIXABAY_API_KEY` improves modern stock coverage); **named real people, landmarks, artworks, and real products** prefer verifiable high-resolution official/editorial web sources and are **never AI-fabricated**. Licensing and required inline attribution are handled automatically.
 
-**B) Web image search** — `image_search.py`. **Zero-config works**; configure `PEXELS_API_KEY` / `PIXABAY_API_KEY` (both free) for consistently higher-quality results:
-
-- Without keys, search uses Openverse / Wikimedia Commons only — useful as a fallback, but image quality can be uneven because many results are ordinary user uploads
-- With keys, the default provider chain also appends Pexels / Pixabay, which materially improves modern stock photography, people, workplace, lifestyle, and illustration coverage
-- Licensing is handled automatically: CC0, Public Domain, Pexels / Pixabay no-attribution licenses, CC BY, and CC BY-SA are all considered together, and Executor adds a small inline credit whenever the selected image requires attribution. Use `--strict-no-attribution` only when a slide cannot tolerate any credit line
-- For high-impact covers, product shots, portraits, and branded scenes, prefer this order: user-provided high-resolution assets / AI generation > web search with Pexels / Pixabay keys > zero-config web search
-
-The API keys above all live in `.env`. Clone installs can use `cp .env.example .env`; skill marketplace installs should use a persistent user config:
-
-```bash
-mkdir -p ~/.ppt-master
-cp /path/to/installed/ppt-master/.env.example ~/.ppt-master/.env
-```
-
-PPT Master reads the current process environment first, then the first `.env` found in this order: current working directory, skill directory (e.g. `~/.agents/skills/ppt-master/.env`), clone repo root, `~/.ppt-master/.env`.
-
-> Full reference: [`image-generator.md`](./skills/ppt-master/references/image-generator.md) (AI) · [`image-searcher.md`](./skills/ppt-master/references/image-searcher.md) (web).
+Store API keys in `.env` (`cp .env.example .env` for clones, or `~/.ppt-master/.env` for skill marketplace installs; lookup order: process env → working directory → skill directory → clone root → `~/.ppt-master/.env`). Full details: [FAQ](./docs/faq.md) · [`image-generator.md`](./skills/ppt-master/references/image-generator.md) · [`image-searcher.md`](./skills/ppt-master/references/image-searcher.md).
 
 ---
 

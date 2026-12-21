@@ -31,6 +31,8 @@
 >
 > `uvx` wheel 已内置 skill、脚本与模板（含图标库），依赖自动解析。`uvx` 运行器需要你机器上装有 [uv](https://docs.astral.sh/uv/)——若 agent 提示缺少 uv，让它帮你安装即可。下方的 Git clone / ZIP / marketplace 安装路径为上游安装方式，仍然完全可用。
 
+> [!IMPORTANT]
+> **📢 强烈建议升级至 `v8.x` 及以上版本：** 随着新一代大模型推理与视觉能力越来越强，过往依赖重规划与重风格目录的旧架构已经不再适配新模型。`v8.0` 重构了核心工作流与本地 Python 幻灯片引擎——默认一步直出、精简上下文、不再用预设风格框死模型发挥，**用比之前少得多的 Token，生成质量更高、更稳定的原生 PowerPoint**。老用户请尽快拉取更新（见下方[日常更新](#日常更新)）。
 **原作者动态（Hugo He）**
 
 > 💼 **我正在寻找新的发展机会。** 投融资背景（CPA · CPV · 咨询工程师），也做 AI 工具与开源产品，各类机会都欢迎交流：[heyug3@gmail.com](mailto:heyug3@gmail.com)，更多见 [hehugo.com](https://www.hehugo.com/)。
@@ -73,7 +75,7 @@
 
 </details>
 
-> **可编辑早已是及格线——真正拉开差距的是原生深度。** PPT Master 交付的是一份真正的 PowerPoint：母版、原生形状、数据驱动的图表与表格，既不是扁平文本框堆砌，也不是套模板填空。它先替你理顺表达逻辑、再做逐页视觉设计，并且这份原生深度仍在**持续向 PowerPoint 本身靠拢**，逐版本补齐更多原生能力。形态上，它是运行在任意 Agent 工具里的本地工作流：把主题或材料交给 AI，就在本机直接导出 `.pptx`，数据不出本地，不锁定平台与模型。工作原理与能力边界 → [产品定位](#产品定位)。
+> **可编辑早已是及格线——真正拉开差距的是原生深度。** PPT Master 交付的是一份真正的 PowerPoint：主题与母版、原生形状、数据驱动的图表与表格、原生公式与动效，既不是扁平文本框堆砌，也不是套模板填空。默认把内容组织与逐页设计合二为一、一步直出成稿，需要精细把控时也能按需切入「约束优先」的确认模式，并且这份原生深度仍在**持续向 PowerPoint 本身靠拢**。形态上，它是运行在任意 Agent 工具里的本地工作流：把主题或材料交给 AI，就在本机直接导出 `.pptx`，数据不出本地，不锁定平台与模型。工作原理与能力边界 → [产品定位](#产品定位)。
 
 <p align="center">
   <a href="#快速开始"><strong>快速开始</strong></a> ·
@@ -123,29 +125,27 @@
 
 ## 产品定位
 
-**所谓原生深度，是指你能拿到多少真正的 PowerPoint 对象模型。** 带调节手柄的原生形状与连接符、按需开启的数据驱动图表与表格、完整的文本 / 图片 / 填充 / 效果体系——点开任意元素，都能作为原生 PowerPoint 对象继续编辑；走模板或结构化路线时，还能直接产出带真正母版与版式继承（`p:sldMaster` / `p:sldLayout`）的演示文稿。
+**所谓原生深度，是指你能拿到多少真正的 PowerPoint 对象模型。** 带调节手柄的原生形状与连接符、按需开启的数据驱动图表与表格、原生 OMML 数学公式、完整的文本 / 图片 / 填充 / 效果体系——点开任意元素，都能作为原生 PowerPoint 对象继续编辑。哪怕走自由设计，导出器也会从成品自动提炼真正的 PowerPoint 主题色与字体（`theme1.xml`）；走模板或结构化路线时，还能直接产出带真正母版与版式继承（`p:sldMaster` / `p:sldLayout`）的演示文稿。
 
 这份深度也是**一个持续演进的方向，而非静态清单。** PPT Master 的北极星是不断向 PowerPoint 本身靠拢，逐版本集成更多原生能力，持续缩小「AI 生成」与「手工精做」之间的差距。[PowerPoint ↔ SVG 映射指南](./docs/zh/powerpoint-svg-mapping.md) 逐条、诚实地记录了当前的覆盖范围——其中 SmartArt 是刻意的取舍，而非缺口。
 
-使用方式上，它作为一套工作流运行在具备 Agent 能力的 AI 工具中：只需在对话框里说一句"用这份 PDF 做一份 PPT"，它就会在本机完成分析、设计与导出，生成原生可编辑的 `.pptx`。全程无需写代码，你只做三件事——装 Python、装一个 AI 工具、把材料放进来。
+使用方式上，它作为一套工作流运行在具备 Agent 能力的 AI 工具中：只需在对话框里说一句"用这份 PDF 做一份 PPT"，默认就会以**快速模式**在本机一步完成资料分析、页面创作、渲染核验与 `.pptx` 导出；需要提前确认硬约束、指定参考规范文档或先审大纲时，再按需切入**常规模式**。全程无需写代码，你只做三件事——装 Python、装一个 AI 工具、把材料放进来。
 
-从源材料生成新演示文稿是主管线，但不是唯一路线：PPT Master 还能从你的参考资料中提炼可复用的品牌 / 风格 / 版式 / 成品模板，把新内容填进已有的 `.pptx` 并保留原设计，或为成品文稿追加原生转场、动画和旁白——每条路线都有明确的保留契约。每项能力怎么用 → [快速入门](./docs/zh/getting-started.md)。
+从源材料生成新演示文稿是主管线，但不是唯一路线：PPT Master 还支持**照着 1～N 份参考 `.pptx` 的风格与版式按新资料重新制作（绝不混入旧内容）**、从参考资料提炼长期复用的品牌 / 风格 / 版式 / 成品模板、保留原壳把新内容填进已有的 `.pptx`，或为成品文稿追加原生转场、动画和旁白——每条路线都有明确的保留契约。每项能力怎么用 → [快速入门](./docs/zh/getting-started.md)。
 
 在这份原生深度之上，这个形态还带来三个承诺：
 
 - **成本透明可控** — 工具免费开源，唯一成本是你自己的 AI 模型用量，不在此之外增加任何订阅费用
 - **数据不出本地** — 除与 AI 模型的对话及你主动启用的搜索、生图、语音服务外，全流程在你的电脑上完成
-- **不锁定平台** — Agent 由你选，DeepSeek、Kimi、Gemini、GPT、Claude 等主流模型都能用，既支持轻量实惠的 DeepSeek-Flash，也支持长上下文旗舰模型
+- **不锁定平台** — Agent 由你选，DeepSeek、Kimi、Gemini、GPT、Claude 等主流模型都能用，既支持轻量快模型，也支持长上下文旗舰模型
 
 为什么选它、以及它不适合的场景 → [为什么选 PPT Master](./docs/zh/why-ppt-master.md)；这些承诺背后的长期能力边界 → [项目定位与能力边界](./docs/zh/project-positioning.md)。
 
 > [!IMPORTANT]
 > ### 这是一个工具，不是一个许愿池
-> **主流模型都能胜任，不必再用昂贵的旗舰模型。** 从 v7.3.0 起，PPT Master 的本地 Python 引擎负责计算 39 种原生信息图的布局，测量中日韩文字和拉丁字母的字宽，并让内嵌 Excel 数据的图表和原生表格与预览保持同步。
+> **主流模型都能胜任，而且 `v8.0` 让它们发挥得更稳、更省 Token。** 新一代本地 Python 幻灯片引擎承担了网格排版、中日韩与西文字宽精准测算、39 种数据图/信息图与地图绘制，让内嵌 Excel 数据的图表和原生表格与预览保持同步，并在正式发布前自动先出草稿、渲染检查再落盘。
 >
-> 从敦煌壁画导览到量子计算机工程蓝图，[DeepSeek-Flash 生成的 10 套示例](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash)风格各异，版面达到出版水准。Qoder 实测**错峰时段平均每套约 24 积分，高峰时段约 60 积分**。PPT Master 免费开源，帮你做完繁琐的排版。你可以专心核对内容，在 PowerPoint 里逐个调整形状、图表和表格。
->
-> 按预算选就好。连平价快模型 DeepSeek-Flash 都能直出上面这些成品，换上 Kimi K3.1、Gemini、GPT、Claude 等更强的旗舰模型只会更惊艳——尤其在处理超长文档或需要细致打磨措辞时优势更明显。以照片为主的演示文稿还可以按需开启 AI 生图，补充定制配图。
+> PPT Master 免费开源，帮你做完繁琐的排版与工程封装；你可以专心核对内容，在 PowerPoint 里逐个调整形状、图表和表格。上方 [DeepSeek-Flash 生成的 10 套示例](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash)（旧版架构下 Qoder 实测错峰约 24 积分、高峰约 60 积分）已经验证了平价快模型的下限，升级到 `v8.x` 后上下文更精简、发挥更自由，换上 Kimi K3.1、Gemini、GPT、Claude 等旗舰模型在处理超长文档或高要求汇报时上限更高。以照片为主的演示文稿还可按需结合联网搜图或 AI 生图补足视觉素材。
 
 ---
 
@@ -314,7 +314,7 @@ pip install -r requirements.txt
 > /plugin install ppt-master@ppt-master
 > ```
 >
-> 上述两种安装方式都只会拉取 skill 文件本身（不含完整仓库），后处理脚本仍需在安装目录跑 `pip install -r requirements.txt`。
+> 上述两种安装方式都只会拉取 skill 文件本身（不含完整仓库），后处理脚本仍需在包含 `SKILL.md` 的目录安装依赖（插件根 `skills/` 下运行 `python3 -m pip install -r "ppt-master/requirements.txt"`；单目录 skill 安装则运行 `python3 -m pip install -r requirements.txt`）。
 
 ### 4. 开始创作
 
@@ -332,55 +332,28 @@ pip install -r requirements.txt
 你：请根据以下内容制作成 PPT：[粘贴你的文字内容...]
 ```
 
-默认流程下（除非显式要求快速生成），AI 会先确认设计规范：
+**默认使用[快速模式](./docs/zh/getting-started.md#快速模式)一步直出。** AI 遵循你明确提出的要求，自主决定其余设计细节，一次完成资料分析、页面创作、验证和 PPTX 导出。
+
+**需要前置确认约束或审大纲时，AI 会进入[常规模式](./docs/zh/getting-started.md#常规模式)。** 你可以要求先确认限制条件、指定参考规范文档，或在创作前先审阅大纲。
 
 ```
-AI：好的，先确认设计规范：
-   [模板] B) 自由设计
-   [格式] PPT 16:9
-   [页数] 8-10 页
-   ...
+你：用 projects/q3-report/sources/report.pdf 做一份 5 页 PPT，先确认我的限制要求并给我看大纲，确认后再制作。
 ```
 
-AI 全程处理——内容分析、视觉设计、SVG 生成、PPTX 导出。
+> **输出说明**　可直接编辑的原生 DrawingML 成品保存在 `exports/<name>_<timestamp>.pptx`。常规模式还会单独生成 `svg_final/` 页面预览。图表和表格默认导出为可逐形状编辑的对象。加 `--native-charts-and-tables` 可得到带数据源、支持**编辑数据**的 PowerPoint 原生图表和表格，文件名后缀为 `_native_charts_tables.pptx`。公式编译为 PowerPoint 2010+ 可编辑的 OMML。备份、备注、动画、旁白与兼容性详见[常见问题](./docs/zh/faq.md)。
 
-**快速生成（跳过来回确认）：** 显式说明即可，AI 直接进入创作与导出。
-
-```
-你：用 projects/q3-report/sources/report.pdf 快速生成一份 5 页 PPT，不用跟我确认
-```
-
-你明确提的照做，你没提的由 AI 直接定，不再回来问你。它仍会转换来源、补齐事实、应用共享视觉基线，并按需使用图片 / 图标 / 原生形状 / 图表 / 表格 / PowerPoint 原生行内或块级公式——省掉的是交互与持久规划，不是 PPT 能力。它是不可续接的一次性生成，也不会产生 `svg_final/` 预览。完整说明 → [快速模式](./docs/zh/getting-started.md#快速模式)。
-
-> **输出说明：** 成品保存为 `exports/<name>_<timestamp>.pptx`，是可直接编辑的原生 DrawingML；默认流程还会在 `svg_final/` 生成自包含的页面预览。图表和表格默认导出为可逐形状编辑的对象；加 `--native-charts-and-tables` 可得到带数据源、支持**编辑数据**的 PowerPoint 原生 Chart / Table 对象，另存为 `_native_charts_tables.pptx`。公式编译为 PowerPoint 2010+ 可编辑的 OMML。备份、备注 / 动画 / 旁白开关，以及非 PowerPoint 客户端的边界 → [常见问题](./docs/zh/faq.md)。
-
-> **已有一份想复用的 `.pptx`？** 把 deck 连同素材给 AI，说「套模板」即可——Edit Native PPTX 会保留原设计，逐字节保留未改页面，只编辑选中页面，支持选页/重排，并可添加讲稿或旁白。详见 [常见问题](./docs/zh/faq.md) 与 [工作流](./skills/ppt-master/workflows/edit-native-pptx.md)。
+> **已有现成的 `.pptx`？** 三种常见诉求直接说人话即可：① 保留原壳填新内容或改选定页 → 说「填进这份 PPT / 套原壳」（逐字节保留未改页面）；② **一次性参考 1～N 份 PPT 的风格与版式，按新资料重做** → 把参考 PPT 与新资料一起发给 AI（自动隔离提取视觉风格，绝不混入旧内容）；③ 要沉淀长期复用的模板工作区 → 说「做成可复用模板」。详见[常见问题](./docs/zh/faq.md)。
 
 > **遇到问题？** AI 迷失上下文时，让它先读 `skills/ppt-master/SKILL.md`；其他问题查看 **[常见问题](./docs/zh/faq.md)** — 涵盖模型选择、排版问题、导出异常等，基于真实用户反馈持续更新。
 
 ### 5. 图片获取（可选）
 
-非用户自带图片有两条路径，可在同一份 deck 里按图混用：
+非用户自带图片支持 **AI 生图** 与 **网络搜图** 两条路径，可在同一份 deck 里按题材混用：
 
-**A) AI 生图** — Agent host 提供原生生图工具时可直接使用；也可通过 `image_gen.py` 配置 `IMAGE_BACKEND` 和供应商 `*_API_KEY`。host-native 生图不需要另配供应商生图 API Key，直接要求 Agent 使用自身生图工具即可。`uvx ppt-master image-gen --list-backends` 查看供应商后端清单。OpenAI 后端当前默认 `gpt-image-2.6-sunburst`。
+- **AI 生图（默认 `auto`）**：优先调用已配置的供应商 API（`.env` 中配置 `IMAGE_BACKEND` 与对应 `*_API_KEY`，OpenAI 默认 `gpt-image-2.6-sunburst`）；未配置 API 或调用失败时，自动回落到 Agent 宿主原生生图工具（零额外 Key），也可显式指定 `api` / `host-native` / `manual`。运行 `uvx ppt-master image-gen --list-backends` 查看全部后端。
+- **网络搜图（按题材分流）**：泛化商业图、纹理与氛围场景走 `image_search.py --batch`（零配置可用 Openverse / Wikimedia，配免费 `PEXELS_API_KEY` / `PIXABAY_API_KEY` 质量更稳）；**具名真实人物、地标建筑、特定艺术品与真实产品**优先通过宿主网页搜索定位可核验的官方/媒体高清图，**严禁用 AI 伪造真实人物或真实产品照**。许可与必要署名由流水线自动处理。
 
-**B) 网络图片搜索** — `image_search.py`。**零配置**可用；建议配置 `PEXELS_API_KEY` / `PIXABAY_API_KEY`（都免费申请）以获得稳定的高质量结果：
-
-- 不配置时只使用 Openverse / Wikimedia Commons，适合作为兜底，但容易出现构图随意、清晰度不稳定的图片
-- 配置后默认搜索链会追加 Pexels / Pixabay，现代商业摄影、人物、办公、生活方式和插画类图片质量明显更稳定
-- 许可自动处理：默认把 CC0、公有领域、Pexels / Pixabay 免署名许可、CC BY、CC BY-SA 一起纳入候选；选中需署名的图片时，Executor 会在该幻灯片自动添加小字署名。只有明确不能出现署名时，才使用 `--strict-no-attribution` 限制为免署名图片
-- 对视觉要求高的封面、产品图、人物图和品牌场景，优先级建议：用户自带高清素材 / AI 生图 > 配置 Pexels / Pixabay 的网络搜索 > 零配置网络搜索
-
-上面提到的 API Key 统一通过 `.env` 配置。clone 安装可以用 `cp .env.example .env`；skill marketplace 安装建议使用持久的用户级配置：
-
-```bash
-mkdir -p ~/.ppt-master
-cp /path/to/installed/ppt-master/.env.example ~/.ppt-master/.env
-```
-
-PPT Master 会优先读取当前进程环境变量，然后按顺序读取第一个存在的 `.env`：当前工作目录、skill 安装目录（如 `~/.agents/skills/ppt-master/.env`）、clone 仓库根目录、`~/.ppt-master/.env`。
-
-> 完整说明：[`image-generator.md`](./skills/ppt-master/references/image-generator.md)（AI）·[`image-searcher.md`](./skills/ppt-master/references/image-searcher.md)（网络）。
+API Key 统一放在 `.env`（clone 用 `cp .env.example .env`；skill marketplace 建议放在 `~/.ppt-master/.env`，加载优先级：进程环境变量 → 当前工作目录 → skill 目录 → clone 根目录 → `~/.ppt-master/.env`）。完整说明见 [常见问题](./docs/zh/faq.md)、[`image-generator.md`](./skills/ppt-master/references/image-generator.md) 与 [`image-searcher.md`](./skills/ppt-master/references/image-searcher.md)。
 
 ---
 
