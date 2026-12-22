@@ -25,6 +25,7 @@ COMMANDS = {
     "image-search":           "image_search.py",
     "image-treat":            "image_treat.py",
     "latex-render":           "latex_render.py",
+    "libreofficekit":         "pptx_delivery/libreofficekit.py",
     "mirror-template-materialize": "mirror_template_materialize.py",
     "svg-quality-check":      "svg_quality_checker.py",
     "total-md-split":         "total_md_split.py",
@@ -94,6 +95,7 @@ COMMANDS = {
     "mermaid-to-svg":         "mermaid_to_svg.py",
     "svg-components":         "svg_components.py",
     "svg-draft":              "svg_draft.py",
+    "svg-slide":              "svg_slide.py",
 }
 
 COMMAND_DESCRIPTIONS = {
@@ -111,6 +113,7 @@ COMMAND_DESCRIPTIONS = {
     "image-search":           "Search and download web images",
     "image-treat":            "Apply non-destructive bitmap treatments",
     "latex-render":           "Render LaTeX formulas to PNG",
+    "libreofficekit":         "Run LibreOfficeKit PPTX preview worker",
     "mirror-template-materialize": "Materialize deterministic mirror template",
     "svg-quality-check":      "Validate SVG against PPT constraints",
     "total-md-split":         "Split total.md into per-page files",
@@ -180,6 +183,7 @@ COMMAND_DESCRIPTIONS = {
     "mermaid-to-svg":         "将 Mermaid 子集编译为原生可编辑 SVG",
     "svg-components":         "展开项目本地 SVG 组件实例",
     "svg-draft":              "生成程序化矢量草图片段",
+    "svg-slide":              "Compose flat editable SVG slides from Python",
 }
 
 # Alias names tolerated for documentation/backward compatibility. Must stay
