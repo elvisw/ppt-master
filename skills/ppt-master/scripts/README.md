@@ -130,9 +130,9 @@ uvx ppt-master visualization-recall recall --page P03 --tag "time series" --tag 
 uvx ppt-master visualization-recall validate chart/line_chart
 ```
 
-Of 39 canonical references, 24 resolve to static SVGs and 15 to generators.
+Of 39 canonical references, 13 resolve to static SVGs and 26 to generators.
 Use `diagram_fragment_svg.py describe wordcloud` for `chart/word_cloud`.
-For 11 chart types and three text tables, inspect the input schema and expand
+For 22 chart types and three text tables, inspect the input schema and expand
 the declared objects before the quality gate.
 
 ```bash
