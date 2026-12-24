@@ -25,10 +25,15 @@ from pptx_shapes import (
     validate_ooxml_xfrm,
 )
 from pptx_effects import (
+    PICTURE_CONTROLS,
+    SHADOW_ALPHA_ATTR,
+    arch_geometry,
+    picture_effects,
     EFFECT_REASON_ATTR,
     EFFECT_STATUS_ATTR,
     NATIVE_EFFECT_ATTR,
     NATIVE_EFFECT_SHA256_ATTR,
+    NATIVE_PICTURE_3D_ATTRIBUTES,
     preserved_native_effect_xml,
 )
 from hyperlink_contract import anchor_wrapped_group, svg_hyperlink_href
@@ -46,6 +51,7 @@ from resource_paths import (
 from .connectors import STRAIGHT_PRESETS
 from .context import (
     TEXT_FLOW_PRESERVE,
+    TEXT_FLOW_REFLOW,
     TEXT_FLOW_SPLIT,
     ConvertContext,
     ShapeResult,
@@ -720,9 +726,13 @@ def _element_effect_xml(elem: ET.Element, ctx: ConvertContext) -> str:
             if id(target) in ctx.parent_by_id
             else _combined_transform_matrix(ctx, elem.get('transform'))
         )
-        return build_effect_xml(
-            ctx.defs[filt_id], get_element_opacity(elem, ctx), matrix=matrix,
-        )
+        effect = ctx.defs[filt_id]
+        opacity = get_element_opacity(elem, ctx)
+        if effect.get(SHADOW_ALPHA_ATTR) == 'native' and elem.tag.rsplit('}', 1)[-1] == 'image':
+            # Imported picture opacity represents a:blip/a:alphaModFix. The
+            # shadow has its own alpha and only shares ancestor compositing.
+            opacity = ctx.opacity_multiplier
+        return build_effect_xml(effect, opacity, matrix=matrix)
     return preserved_native_effect_xml(elem) or ''
 
 
@@ -2752,6 +2762,15 @@ def _build_text_runs(
     return _normalize_text_run_whitespace(runs)
 
 
+def register_text_image_fill(pattern: ET.Element, ctx: ConvertContext) -> tuple[str, str]:
+    """Bind a visible texture to a new slide-local image relationship."""
+    mode, image = resolve_project_text_image_fill(pattern)
+    source = load_project_image_source(image, ctx.svg_dir, ctx.resource_root)
+    return mode, _register_image_media(
+        ctx, source.img_format, source.img_data, reuse_text_fill=True,
+    )
+
+
 def _build_text_fill_xml(
     fill: str,
     fill_raw: str,
@@ -2774,18 +2793,7 @@ def _build_text_fill_xml(
                 "text",
             )
         if paint_tag == 'pattern':
-            mode, image = resolve_project_text_image_fill(paint)
-            source = load_project_image_source(
-                image,
-                ctx.svg_dir,
-                ctx.resource_root,
-            )
-            r_id = _register_image_media(
-                ctx,
-                source.img_format,
-                source.img_data,
-                reuse_text_fill=True,
-            )
+            mode, r_id = register_text_image_fill(paint, ctx)
             blip_xml = _build_image_blip_xml(r_id, opacity)
             if mode == 'stretch':
                 fill_mode_xml = '<a:stretch><a:fillRect/></a:stretch>'
@@ -3203,20 +3211,20 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
                 paragraph_runs[-1].append({'_line_break': True})
                 paragraph_runs[-1].extend(line_runs)
             elif soft_break and paragraph_runs:
-                # Append to the previous paragraph. A Latin line-wrap needs a
-                # space to keep two words apart (SVG used a dy break, not
-                # punctuation); CJK wraps mid-sentence with no inter-character
-                # space, so a joining space there is a spurious artifact.
+                # The composer knows whether wrapping consumed a separator.
+                # Keep the script heuristic for unmarked, hand-authored SVG.
                 prev = paragraph_runs[-1]
                 prev_text = prev[-1]['text'] if prev else ''
                 next_text = line_runs[0]['text']
-                boundary_is_cjk = (
-                    (prev_text and is_cjk_char(prev_text[-1]))
-                    or (next_text and is_cjk_char(next_text[0]))
-                )
-                if prev and not prev_text.endswith(' ') \
-                        and not next_text.startswith(' ') \
-                        and not boundary_is_cjk:
+                join_space = child.get('data-paragraph-join-space')
+                if join_space in ('0', '1'):
+                    needs_space = join_space == '1'
+                else:
+                    needs_space = not (
+                        (prev_text and is_cjk_char(prev_text[-1]))
+                        or (next_text and is_cjk_char(next_text[0]))
+                    )
+                if prev and needs_space and not prev_text.endswith(' ') and not next_text.startswith(' '):
                     joining_space = {
                         **prev[-1],
                         'text': ' ',
@@ -3383,6 +3391,23 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     box_h = text_height + padding
     if reflect_y:
         box_y = 2 * y - box_y - box_h
+
+    # Only reflow can use the full authored span. The anchor already includes
+    # the context translation and reflection. Local transforms apply below.
+    if (
+        ctx.text_flow == TEXT_FLOW_REFLOW
+        and paragraph_runs is not None
+        and len(visual_line_widths) > 1
+        and elem.get('data-pptx-frame') is None
+        and not is_placeholder_carrier
+    ):
+        scale = ctx.transform_matrix[0] if use_axis_transform else ctx.scale_x
+        reflow_width = _f(elem.get('data-pptx-reflow-width')) * abs(scale)
+        # If even the padded glyphs do not fit, keep their original position.
+        # Snapping a wider box to the anchor could push it past the clipped edge.
+        if math.isfinite(reflow_width) and reflow_width > 0 and reflow_width >= box_w:
+            box_w = reflow_width
+            box_x = x - box_w * {'start': 0, 'middle': 0.5, 'end': 1}[text_anchor]
 
     visual_box_x = box_x
     visual_box_y = box_y
@@ -3573,11 +3598,7 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
 
     off_x = px_to_emu(box_x)
     off_y = px_to_emu(box_y)
-    ext_cx = (
-        px_to_emu(box_w)
-        if exact_text_frame is not None
-        else drawingml_text_frame_width_emu(text_width, font_size)
-    )
+    ext_cx = px_to_emu(box_w)
     ext_cy = px_to_emu(box_h)
     if ext_cx < 1 or ext_cy < 1:
         raise ValueError(
@@ -3632,6 +3653,9 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             '<a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" '
             'anchor="t" anchorCtr="0">\n<a:spAutoFit/>\n</a:bodyPr>'
         )
+
+    if warp := arch_geometry(elem):
+        body_pr_xml = body_pr_xml.replace(">", ">" + warp, 1)
 
     def _shape_xml(sp_id: int, sp_paragraphs_xml: str) -> str:
         return f'''<p:sp>
@@ -4962,6 +4986,7 @@ def _convert_picture(
         r_id = _register_image_media(ctx, img_format, img_data)
     shape_id = _claim_element_shape_id(elem, ctx)
     effect_xml = _element_effect_xml(elem, ctx)
+    effect_xml = picture_effects(image, effect_xml)
     src_rect_xml = _src_rect_xml(src_rect)
     blip_xml = _build_image_blip_xml(r_id, get_element_opacity(image, ctx), svg_r_id=svg_r_id)
     description = shape_description_attr(image)
@@ -5104,6 +5129,8 @@ _NESTED_CROP_OUTER_ATTRIBUTES = frozenset({
     'height',
 })
 _NESTED_CROP_IMAGE_ATTRIBUTES = frozenset({
+    *PICTURE_CONTROLS.values(),
+    *NATIVE_PICTURE_3D_ATTRIBUTES,
     'clip-path',
     'data-pptx-alt',
     'href',

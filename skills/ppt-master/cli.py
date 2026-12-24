@@ -96,6 +96,9 @@ COMMANDS = {
     "svg-components":         "svg_components.py",
     "svg-draft":              "svg_draft.py",
     "svg-slide":              "svg_slide.py",
+    "composition-recall":     "composition_recall.py",
+    "layout-bank":            "layout_bank.py",
+    "photo-layout-demo":      "photo_layout_demo.py",
 }
 
 COMMAND_DESCRIPTIONS = {
@@ -184,6 +187,9 @@ COMMAND_DESCRIPTIONS = {
     "svg-components":         "展开项目本地 SVG 组件实例",
     "svg-draft":              "生成程序化矢量草图片段",
     "svg-slide":              "Compose flat editable SVG slides from Python",
+    "composition-recall":     "Recall composition region templates by tag/keyword",
+    "layout-bank":            "Recall editable layout templates from PPTX studies",
+    "photo-layout-demo":      "Preview editable photo layout compositions",
 }
 
 # Alias names tolerated for documentation/backward compatibility. Must stay
