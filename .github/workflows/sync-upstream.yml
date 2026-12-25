@@ -136,6 +136,10 @@ jobs:
 
       - name: Run OpenCode candidate preparation
         if: steps.upstream.outputs.has_changes == 'true'
+        # Bound the model step so a hung OpenCode process fails fast and
+        # releases the sync-upstream concurrency group instead of consuming
+        # the whole 30-minute job budget.
+        timeout-minutes: 15
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL || 'deepseek/deepseek-flash' }}

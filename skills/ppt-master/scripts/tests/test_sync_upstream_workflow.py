@@ -56,6 +56,8 @@ class SyncUpstreamWorkflowContractTests(unittest.TestCase):
             set(model.get("env", {})),
             {"DEEPSEEK_API_KEY", "OPENCODE_MODEL", "EXPECTED_UPSTREAM_SHA"},
         )
+        self.assertEqual(model.get("timeout-minutes"), 15)
+        self.assertLess(model["timeout-minutes"], prepare["timeout-minutes"])
         self.assertNotIn("github.token", self.workflow_text)
         self.assertNotIn("GITHUB_TOKEN", model.get("run", "") + str(model.get("env", {})))
         self.assertNotIn("GH_TOKEN", model.get("run", "") + str(model.get("env", {})))
