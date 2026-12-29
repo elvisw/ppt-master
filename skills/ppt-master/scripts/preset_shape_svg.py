@@ -30,13 +30,16 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from cli_args import expand_rect_args
 from console_encoding import configure_utf8_stdio, read_utf8_stdin
 from pptx_shapes import CONNECTOR_PRESET_TYPES, get_preset_registry
 from pptx_shapes.semantics import get_preset_shape_semantics
 from pptx_to_svg.preset_authoring import (
+    _validate_adjustments,
     authored_preset_layout,
     normalize_preset_adjustments,
     render_preset_clip_path_fragment,
@@ -199,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs=4,
         type=float,
         metavar=("X", "Y", "W", "H"),
-        help="Evaluate DrawingML text layout bounds and connection sites in the frame's parent coordinates.",
+        help="Evaluate text bounds and connection sites in parent coordinates. Accepts X Y W H or X,Y,W,H.",
     )
     describe_parser.add_argument(
         "--rotate",
@@ -211,7 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="NAME=FORMULA",
-        help="Adjustment guide used when evaluating --frame (repeatable).",
+        help="Repeat for multiple guides, e.g. adj3=33%%, adj1=222deg or 'adj3=val 33000'.",
     )
 
     render_parser = subparsers.add_parser(
@@ -231,7 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs=4,
         type=float,
         metavar=("X", "Y", "WIDTH", "HEIGHT"),
-        help="SVG frame in the fragment's insertion coordinate space.",
+        help="SVG frame in the fragment's insertion coordinate space. Accepts X Y W H or X,Y,W,H.",
     )
     render_parser.add_argument(
         "--object-kind",
@@ -378,7 +381,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(expand_rect_args(argv, "--frame"))
     registry = get_preset_registry()
 
     if args.command == "list":
@@ -400,26 +403,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("\n".join(names))
         return 0
 
+    if args.command in ("describe", "render") and args.preset not in registry:
+        names = {name.casefold(): name for name in registry.names}
+        key = args.preset.casefold()
+        matches = [key] if key in names else get_close_matches(key, names, n=1, cutoff=0.7)
+        hint = f" Did you mean {names[matches[0]]!r}?" if matches else ""
+        print(f"Unknown DrawingML preset: {args.preset!r}.{hint}", file=sys.stderr)
+        return 1
+
     if args.command == "describe":
-        if args.preset not in registry:
-            print(f"Unknown DrawingML preset: {args.preset!r}", file=sys.stderr)
-            return 1
         definition = registry.get(args.preset)
         if args.rotate is not None and args.frame is None:
             print("Error: --rotate requires --frame X Y W H", file=sys.stderr)
             return 1
-        layout = evaluated = None
+        layout = None
         try:
-            normalized_adjust = normalize_preset_adjustments(
-                _parse_adjustments(args.adjust)
-            )
+            supplied = _parse_adjustments(args.adjust)
+            normalized_adjust = normalize_preset_adjustments(supplied)
+            evaluated = _validate_adjustments(args.preset, normalized_adjust)
             if args.frame is not None:
                 layout = authored_preset_layout(
                     args.preset, tuple(args.frame), adjustments=normalized_adjust, rotate=args.rotate,
                 )
                 evaluated = layout.geometry
-            elif normalized_adjust:
-                evaluated = registry.evaluate(args.preset, 100000, 100000, adjustments=normalized_adjust)
         except (OverflowError, ValueError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
@@ -449,6 +455,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if evaluated is not None and guide.name in evaluated.adjustments:
                 raw_val = evaluated.adjustments[guide.name]
                 entry["evaluated_value"] = raw_val
+                entry["evaluated_human"] = _format_human_number(raw_val, is_angle=is_angle)
                 effective = _effective_adjustment_value(definition, evaluated, guide.name)
                 if effective is not None and abs(effective - raw_val) > 1e-6:
                     entry["effective_value"] = round(effective, 3)
@@ -506,6 +513,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.compact
             else full_payload
         )
+        if supplied or (args.compact and adjustments):
+            values = supplied or {guide.name: guide.formula for guide in definition.adjustments}
+            payload["data-pptx-adj"] = "; ".join(f"{name}={value}" for name, value in values.items())
         if layout:
             payload["connection_sites_px"] = [
                 {"idx": i, "x": round(x, 2), "y": round(y, 2)}
