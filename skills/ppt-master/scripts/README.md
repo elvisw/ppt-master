@@ -35,7 +35,7 @@ uvx ppt-master project init <project_name> --quick-generate
 # Import content sources when available.
 uvx ppt-master project import-sources <project_path> <source_files_or_dirs...>
 # Optional one-off visual references for either Generate mode
-uvx ppt-master project inspect-reference <project_path> <ref1.pptx> [ref2.pptx ...] --json
+uvx ppt-master project inspect-reference <project_path> brand.pptx report.pdf chart.png --json
 # Author pages and prepare the requested notes and animation sidecars.
 uvx ppt-master project quick-verify <project_path> --json
 ```
@@ -94,7 +94,7 @@ Project setup:
 ```bash
 uvx ppt-master project init <project_name> [--quick-generate] [--format <registered_format>]
 uvx ppt-master project import-sources <project_path> <source_files_or_dirs...>
-uvx ppt-master project inspect-reference <project_path> <ref1.pptx> [ref2.pptx ...] [--skip-preview] [--json]
+uvx ppt-master project inspect-reference <project_path> <ref> [ref ...] [--max-pages N | --pages LIST] [--skip-preview] [--json]
 # Guided Mode only, after any requested review of design_spec.md
 uvx ppt-master project compile-lock <project_path>
 uvx ppt-master project validate <project_path>
@@ -108,9 +108,10 @@ the flag, `init` creates `<name>_<YYYYMMDD>`, and authoring records the canvas
 in the first SVG for Quick Mode or the Design Spec and compiled lock for Guided Mode.
 
 Use [`inspect-reference`](docs/project.md#inspect-one-off-visual-references) for
-one-off style and layout references in Quick or Guided Mode. Read each deck's
-`summary.json`, slide SVGs and optional LibreOffice contact sheet under
-`analysis/reference_decks/`. The project's `sources/` and `images/` stay unchanged.
+PPTX, PDF and static PNG/JPEG/WebP style references in Quick or Guided Mode.
+Use `preflight.py --require pdf-reference` for visual PDFs. Reserve `--source`
+for content. Read summaries, previews and PPTX slide SVGs under
+`analysis/reference_decks/`. Project-level `sources/` and `images/` stay unchanged.
 For recurring reuse, choose [Create Template](../workflows/create-template.md).
 
 `page-context` is an on-demand read-only current-page projection for diagnostics,

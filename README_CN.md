@@ -41,7 +41,7 @@
 
 ## ❤️ 赞助
 
-本项目由 <a href="https://www.kimi.com/code/?aff=ppt-master">Kimi</a>、<a href="https://www.packyapi.ai/register?aff=ppt-master">PackyCode</a>、<a href="https://apikey.fan/register?aff=PPT-MASTER">APIKEY.FAN</a>、<a href="https://runapi.site/register?aff=WMLJ">RunAPI</a>、<a href="https://www.deskbuff.cn/">暴喵 AI 管家</a> 等赞助方支持，得以持续免费开源。
+本项目由 <a href="https://www.kimi.com/code/?aff=ppt-master">Kimi</a>、<a href="https://www.packyapi.ai/register?aff=ppt-master">PackyCode</a>、<a href="https://apikey.fan/register?aff=PPT-MASTER">APIKEY.FAN</a>、<a href="https://runapi.site/register?aff=WMLJ">RunAPI</a>、<a href="https://www.deskbuff.cn/?channel=9190">暴喵 AI 管家</a> 等赞助方支持，得以持续免费开源。
 
 > **[想出现在这里？](SPONSORING_CN.md)**
 
@@ -72,8 +72,8 @@
     <td>感谢 RunAPI 赞助了本项目！RunAPI 是一个高效稳定的 API 平台，一个 API Key 即可访问 OpenAI、Claude、Gemini、DeepSeek、Grok 等 150+ 主流模型，价格低至官方原价的 <strong>1 折</strong>，极其稳定，可无缝兼容 Claude Code 等工具。RunAPI 为 PPT Master 用户提供专属福利：通过<a href="https://runapi.site/register?aff=WMLJ">本项目专属链接</a>注册并联系管理员，即可领取 <strong>￥7 的免费额度</strong>。</td>
   </tr>
   <tr>
-    <td width="180"><a href="https://www.deskbuff.cn/"><img src="docs/assets/sponsors/baomiao.png" alt="暴喵 AI 管家" width="150"></a></td>
-    <td>想用 PPT Master 又怕折腾环境或连不上？暴喵 AI 管家（<a href="https://www.deskbuff.cn/">deskbuff.cn</a>）一键装好 PPT Master Skill 与环境，主流 Agent 稳定直连、开箱即用，搭配精选插件与国产大模型通道，一键开跑。<blockquote>专属福利：登录输兑换码 【PPTM】，免费领会员 + API 积分（抵扣 token），零成本出你的第一份 AI PPT！</blockquote></td>
+    <td width="180"><a href="https://www.deskbuff.cn/?channel=9190"><img src="docs/assets/sponsors/baomiao.png" alt="暴喵 AI 管家" width="150"></a></td>
+    <td>想用 PPT Master 又怕折腾环境或连不上？暴喵 AI 管家（<a href="https://www.deskbuff.cn/?channel=9190">deskbuff.cn</a>）一键装好 PPT Master Skill 与环境，主流 Agent 稳定直连、开箱即用，搭配精选插件与国产大模型通道，一键开跑。<blockquote>专属福利：登录输兑换码 【PPTM】，免费领会员 + API 积分（抵扣 token），零成本出你的第一份 AI PPT！</blockquote></td>
   </tr>
 </table>
 
@@ -92,36 +92,36 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_01_dunhuang_art&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_01_dunhuang_art.webp" alt="敦煌壁画艺术 — 敦煌色谱（DeepSeek-Flash 实测）" /></a><br/>
-      <sub><b>敦煌壁画艺术</b> — 按洞窟编号看壁画，配有 4 张 Excel 图表和 1 张保护数据表</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_01_dunhuang_art&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_01_dunhuang_art.webp" alt="敦煌壁画艺术 — 敦煌色谱（DeepSeek-Flash v8.4.0 实测）" /></a><br/>
+      <sub><b>敦煌壁画艺术</b> — 波浪形雕塑封面、4 张原生 Excel 图表与 108 组对象动画</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_06_bauhaus_design&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_06_bauhaus_design.webp" alt="包豪斯百年设计史 — BAUHAUS 100（DeepSeek-Flash 实测）" /></a><br/>
-      <sub><b>包豪斯百年设计史</b> — 国际构成主义网格：红黄蓝黑几何视觉与历史建筑图</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_06_bauhaus_design&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_06_bauhaus_design.webp" alt="包豪斯百年设计史 — BAUHAUS 100（DeepSeek-Flash v8.4.0 实测）" /></a><br/>
+      <sub><b>包豪斯百年设计史</b> — 弧形建筑画框、2 张原生 Excel 图表与 1 张设计脉络原生表</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_07_quantum_blueprint&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_07_quantum_blueprint.webp" alt="超导量子工程蓝图（DeepSeek-Flash 实测）" /></a><br/>
-      <sub><b>超导量子工程蓝图</b> — 深海蓝工程图纸：全矢量制冷机结构图与原生 Excel 图表</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_07_quantum_blueprint&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_07_quantum_blueprint.webp" alt="超导量子工程蓝图（DeepSeek-Flash v8.4.0 实测）" /></a><br/>
+      <sub><b>超导量子工程蓝图</b> — 深海蓝工程图纸：五级稀释制冷机架构与 2 张原生 Excel 图表</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_08_indie_game_launch&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_08_indie_game_launch.webp" alt="独立游戏像素发布会 — 星港纪事（DeepSeek-Flash 实测）" /></a><br/>
-      <sub><b>独立游戏像素发布会</b> — 可编辑像素场景、5 张 Excel 图表和 2 张原生表格</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_02_glp1_biotech&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_02_glp1_biotech.webp" alt="GLP-1 医药投研报告（DeepSeek-Flash v8.4.0 实测）" /></a><br/>
+      <sub><b>GLP-1 医药投研报告</b> — 4 张原生 Excel 图表（含瀑布与研发漏斗）及 1 张原生表格</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_02_glp1_biotech&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_02_glp1_biotech.webp" alt="GLP-1 医药投研报告（DeepSeek-Flash 实测）" /></a><br/>
-      <sub><b>GLP-1 医药投研报告</b> — 机构研报范式：原生漏斗结构、Excel 数据图表与表格</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_08_indie_game_launch&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_08_indie_game_launch.webp" alt="独立游戏像素发布会 — 星港纪事（DeepSeek-Flash v8.4.0 实测）" /></a><br/>
+      <sub><b>独立游戏像素发布会</b> — 像素港湾路演，内置 6 张原生 Excel 图表</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_10_garden_ink&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_10_garden_ink.webp" alt="江南园林与宋代山水 — 咫尺千里（DeepSeek-Flash 实测）" /></a><br/>
-      <sub><b>江南园林与宋代山水</b> — 用实景摄影和示意图讲解山水画的三远法</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_10_garden_ink&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_10_garden_ink.webp" alt="江南园林与宋代山水 — 咫尺千里（DeepSeek-Flash v8.4.0 实测）" /></a><br/>
+      <sub><b>江南园林与宋代山水</b> — 水墨长卷美学，配 3 张原生 Excel 图表与 1 张名园原生表</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <strong>以上 6 套均由 DeepSeek-Flash 在 Qoder CLI 中生成，含首次生成与独立复测选稿。</strong>画廊提供每套的提示词、原始材料及积分记录。<br/>
+  <strong>以上 6 套均由 DeepSeek-Flash 在 Qoder CLI 中基于 PPT Master v8.4.0（默认快速模式）用同一句零引导提示词生成。</strong>画廊提供每套的提示词、原始材料及积分记录。<br/>
   <sub>下载任意一份 .pptx 在 PowerPoint 里打开，是感受真实原生编辑深度最快的方式。<br/><a href="https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash"><strong>查看全部 10 套 DeepSeek-Flash 专项实测（含提示词与积分消耗）→</strong></a> · <a href="https://hugohe3.github.io/ppt-master-examples/">全部在线示例</a> · <a href="https://github.com/hugohe3/ppt-master-examples">示例仓库</a> · <a href="./docs/zh/why-ppt-master.md">为什么选 PPT Master？</a></sub>
 </p>
 
@@ -135,7 +135,7 @@
 
 使用方式上，它作为一套工作流运行在具备 Agent 能力的 AI 工具中：只需在对话框里说一句"用这份 PDF 做一份 PPT"，默认就会以**快速模式**在本机一步完成资料分析、页面创作、渲染核验与 `.pptx` 导出；需要提前确认硬约束、指定参考规范文档或先审大纲时，再按需切入**常规模式**。全程无需写代码，你只做三件事——装 Python、装一个 AI 工具、把材料放进来。
 
-从源材料生成新演示文稿是主管线，但不是唯一路线：PPT Master 还支持**照着 1～N 份参考 `.pptx` 的风格与版式按新资料重新制作（绝不混入旧内容）**、从参考资料提炼长期复用的品牌 / 风格 / 版式 / 成品模板、保留原壳把新内容填进已有的 `.pptx`，或为成品文稿追加原生转场、动画和旁白——每条路线都有明确的保留契约。每项能力怎么用 → [快速入门](./docs/zh/getting-started.md)。
+PPT Master 还能**借鉴一份或多份 PPTX、PDF 或静态图片的风格与版式，按新资料制作演示文稿，保持新旧内容分离**。你也可以从参考资料提炼可复用的品牌 / 风格 / 版式 / 成品模板，保留原有设计把新内容填进已有的 `.pptx`，或为成品文稿追加原生转场、动画和旁白。详见[快速入门](./docs/zh/getting-started.md)。
 
 在这份原生深度之上，这个形态还带来三个承诺：
 
@@ -264,7 +264,7 @@ PPT Master 在**任何具备 agent 能力**（可读写文件、执行命令、�
 
 **🔀 手上有多个渠道？** 拿到多家的 API Key 后，[cc-switch](https://github.com/farion1231/cc-switch)（跨平台桌面应用）可以一键切换 Claude Code、Codex、Gemini CLI 等工具的 API 供应商，免去手动改配置。
 
-不想折腾环境或连不上？服务合作伙伴 [暴喵 AI 管家](https://www.deskbuff.cn/) 支持一键装好主流 Agent、环境与 PPT Master Skill，输码 【PPTM】 领免费福利（详见页首赞助区）。
+不想折腾环境或连不上？服务合作伙伴 [暴喵 AI 管家](https://www.deskbuff.cn/?channel=9190) 支持一键装好主流 Agent、环境与 PPT Master Skill，输码 【PPTM】 领免费福利（详见页首赞助区）。
 
 ### 3. 配置项目
 
@@ -348,7 +348,7 @@ pip install -r requirements.txt
 
 > **输出说明**　可直接编辑的原生 DrawingML 成品保存在 `exports/<name>_<timestamp>.pptx`。常规模式还会单独生成 `svg_final/` 页面预览。图表和表格默认导出为可逐形状编辑的对象。加 `--native-charts-and-tables` 可得到带数据源、支持**编辑数据**的 PowerPoint 原生图表和表格，文件名后缀为 `_native_charts_tables.pptx`（交付校验会自动对账源数据、OOXML 缓存与嵌入工作簿）。公式编译为 PowerPoint 2010+ 可编辑的 OMML。备份、备注、动画、旁白与兼容性详见[常见问题](./docs/zh/faq.md)。
 
-> **已有现成的 `.pptx`？** 三种常见诉求直接说人话即可：① 保留原壳填新内容或改选定页 → 说「填进这份 PPT / 套原壳」（逐字节保留未改页面）；② **一次性参考 1～N 份 PPT 的风格与版式，按新资料重做** → 把参考 PPT 与新资料一起发给 AI（自动隔离提取视觉风格，绝不混入旧内容）；③ 要沉淀长期复用的模板工作区 → 说「做成可复用模板」。详见[常见问题](./docs/zh/faq.md)。
+> **已有喜欢的设计？** 提供 PPTX、PDF 或静态图片，说「只参考它的风格和版式，内容用我的 Excel 表格」。要保留已有 PPT 的原生设计，说「把新内容填进这份 PPTX」（逐字节保留未改页面）。要长期复用，说「做成可复用模板」。详见[常见问题](./docs/zh/faq.md)。
 
 > **遇到问题？** AI 迷失上下文时，让它先读 `skills/ppt-master/SKILL.md`；其他问题查看 **[常见问题](./docs/zh/faq.md)** — 涵盖模型选择、排版问题、导出异常等，基于真实用户反馈持续更新。
 
@@ -396,7 +396,7 @@ API Key 统一放在 `.env`（clone 用 `cp .env.example .env`；skill marketpla
 
 固定版本、许可证、署名、兼容层与商标边界详见[第三方图标说明](./skills/ppt-master/templates/icons/THIRD_PARTY_NOTICES.md)。
 
-可选的 PDF 转换器依赖 [PyMuPDF](https://pymupdf.readthedocs.io/)，其许可证为 AGPL-3.0 而非 MIT，仅处理 PDF 源时才需要安装。若要连同依赖一起再分发，请先阅读 [conversion.md](./skills/ppt-master/scripts/docs/conversion.md) 中的说明。
+可选依赖 [PyMuPDF](https://pymupdf.readthedocs.io/)（AGPL-3.0）用于 `pdf_to_md.py`、`pptx_delivery_check.py --pdf`、缺少 `pdftoppm` 时的 PDF 预览渲染，以及 `inspect-reference` 的完整 PDF 分析。未安装时，PDF 视觉参考可通过 Poppler 降级为位图分析。若要连同 PyMuPDF 一起再分发，请先阅读 [conversion.md](./skills/ppt-master/scripts/docs/conversion.md) 中的说明。
 
 ## 相关工具
 
@@ -437,7 +437,7 @@ PPT Master 目前主要由我开发维护。每个新模板、Bug 修复、文�
 &nbsp;
 <a href="https://runapi.site/register?aff=WMLJ"><img src="docs/assets/sponsors/runapi.png" alt="RunAPI" height="40" /></a>
 &nbsp;
-<a href="https://www.deskbuff.cn/"><img src="docs/assets/sponsors/baomiao.png" alt="暴喵 AI 管家" height="40" /></a>
+<a href="https://www.deskbuff.cn/?channel=9190"><img src="docs/assets/sponsors/baomiao.png" alt="暴喵 AI 管家" height="40" /></a>
 &nbsp;
 <a href="https://m.do.co/c/547f129aabe1"><img src="https://opensource.nyc3.cdn.digitaloceanspaces.com/attribution/assets/PoweredByDO/DO_Powered_by_Badge_blue.svg" alt="Powered by DigitalOcean" height="40" /></a>
 

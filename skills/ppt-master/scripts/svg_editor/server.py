@@ -85,6 +85,7 @@ from server_common import (  # noqa: E402
     process_alive as _process_alive,
     read_lock as _read_lock,
     release_lock as _release_lock,
+    urlopen_local as _urlopen_local,
     validate_port as _validate_port,
 )
 from svg_write_guard import SvgWriteConflict, guarded_svg_replace, reject_svg_symlinks  # noqa: E402
@@ -1445,36 +1446,63 @@ def _legacy_live_lock(project_path: Path) -> Optional[dict]:
     """Return a live legacy root lock, if one exists."""
     legacy_lock = project_path / LEGACY_LOCK_FILE_NAME
     existing = _read_lock(legacy_lock)
-    if existing and _process_alive(_lock_pid(existing)):
+    existing_pid = _lock_pid(existing)
+    if existing and existing_pid != os.getpid() and _process_alive(existing_pid):
         return existing
     return None
 
 
 def _shutdown_existing(project_path: Path) -> int:
     """Stop a live-preview server for this project (idempotent)."""
-    lock_file = _lock_file(project_path)
-    existing = _read_lock(lock_file)
-    legacy_lock_file = project_path / LEGACY_LOCK_FILE_NAME
-    if not existing:
-        existing = _read_lock(legacy_lock_file)
-        lock_file = legacy_lock_file
-    if not existing:
+    primary_lock = _lock_file(project_path)
+    legacy_lock = project_path / LEGACY_LOCK_FILE_NAME
+    candidates: list[tuple[Path, dict]] = []
+    for lock_path in (primary_lock, legacy_lock):
+        data = _read_lock(lock_path)
+        if data is not None:
+            candidates.append((lock_path, data))
+    if not candidates:
         logger.info('no live preview server running — nothing to stop')
         return 0
 
-    pid = _lock_pid(existing)
-    try:
-        port = int(existing.get('port', 0) or 0)
-    except (TypeError, ValueError):
-        port = 0
-    if not _process_alive(pid):
-        _clear_lock(lock_file)
-        logger.info('live preview already stopped; cleared stale lock')
+    live_candidates: list[tuple[Path, dict, int]] = []
+    cleared_stale = False
+    for lock_path, data in candidates:
+        pid = _lock_pid(data)
+        if pid == os.getpid() or not _process_alive(pid):
+            _clear_lock(lock_path)
+            cleared_stale = True
+        else:
+            live_candidates.append((lock_path, data, pid))
+    if not live_candidates:
+        if cleared_stale:
+            logger.info('live preview already stopped; cleared stale lock')
         return 0
 
-    if not _verify_running_server(project_path, port, pid):
+    verified: Optional[tuple[Path, int, int]] = None
+    last_error: Optional[Exception] = None
+    for lock_path, data, pid in live_candidates:
+        try:
+            port = int(data.get('port', 0) or 0)
+        except (TypeError, ValueError):
+            port = 0
+        try:
+            _require_server_identity(project_path, port, pid)
+            verified = (lock_path, port, pid)
+            break
+        except (OSError, ValueError) as exc:
+            last_error = exc
+
+    if verified is None:
+        logger.error(
+            'cannot verify live preview ownership for %s: %s. No service was reused or stopped; '
+            'check this project\'s live_preview/lock.json (or legacy .live_preview.lock), '
+            'remove it only after confirming it is stale or copied, then retry',
+            project_path, last_error,
+        )
         return 1
 
+    lock_file, port, pid = verified
     if port:
         try:
             req = urllib.request.Request(
@@ -1483,7 +1511,7 @@ def _shutdown_existing(project_path: Path) -> int:
                 headers={'Content-Type': 'application/json'},
                 method='POST',
             )
-            urllib.request.urlopen(req, timeout=3)
+            _urlopen_local(req, timeout=3)
         except OSError:
             pass
 
@@ -1501,10 +1529,10 @@ def _shutdown_existing(project_path: Path) -> int:
     return 0
 
 
-def _require_server_identity(project_path: Path, port: int, pid: int) -> None:
+def _require_server_identity(project_path: Path, port: int, pid: int) -> dict:
     """Require the live endpoint to agree with the project and lock pid."""
     _validate_port(port)
-    with urllib.request.urlopen(_server_url(port, '/api/health'), timeout=1) as response:
+    with _urlopen_local(_server_url(port, '/api/health'), timeout=1) as response:
         data = json.load(response)
         if (
             response.status != 200
@@ -1515,12 +1543,13 @@ def _require_server_identity(project_path: Path, port: int, pid: int) -> None:
             or pid <= 0
         ):
             raise ValueError('health response does not match the project, service, or lock pid')
+        return data
 
 
-def _verify_running_server(project_path: Path, port: int, pid: int) -> bool:
+def _verify_running_server(project_path: Path, port: int, pid: int) -> Optional[dict]:
     """Refuse reuse or shutdown when ownership cannot be established."""
     try:
-        _require_server_identity(project_path, port, pid)
+        return _require_server_identity(project_path, port, pid)
     except (OSError, ValueError) as exc:
         logger.error(
             'cannot verify live preview ownership for %s: %s. No service was reused or stopped; '
@@ -1528,8 +1557,7 @@ def _verify_running_server(project_path: Path, port: int, pid: int) -> bool:
             'remove it only after confirming it is stale or copied, then retry',
             project_path, exc,
         )
-        return False
-    return True
+        return None
 
 
 def _wait_for_ready(
@@ -1538,6 +1566,8 @@ def _wait_for_ready(
     project_path: Path,
     timeout: int = STARTUP_TIMEOUT,
     launch_token: Optional[str] = None,
+    *,
+    require_live: bool = False,
 ) -> int:
     """Wait until this project's detached live-preview server responds.
 
@@ -1554,7 +1584,7 @@ def _wait_for_ready(
             logger.error('live preview exited during startup (code=%s)', proc.returncode)
             return 0
         try:
-            with urllib.request.urlopen(health_url, timeout=1) as response:
+            with _urlopen_local(health_url, timeout=1) as response:
                 data = json.load(response)
                 lock = _read_lock(_lock_file(project_path))
                 server_pid = _lock_pid(lock)
@@ -1569,8 +1599,11 @@ def _wait_for_ready(
                     and server_pid > 0
                     and data.get('pid') == server_pid
                 ):
-                    return server_pid
-                if isinstance(data, dict):
+                    if require_live and data.get('live') is not True:
+                        last_error = 'server health did not report live=true'
+                    else:
+                        return server_pid
+                elif isinstance(data, dict):
                     last_error = (
                         'health response belongs to another service or project: '
                         f'service={data.get("service")!r} project={data.get("project")!r} '
@@ -1601,6 +1634,7 @@ def _reuse_running_server(
     project_path: Path,
     open_browser: bool,
     requested_port: Optional[int] = None,
+    require_live: bool = False,
 ) -> int:
     """Idempotent relaunch: point at the already-running preview instead of failing.
 
@@ -1613,7 +1647,8 @@ def _reuse_running_server(
         port = int(existing.get('port', 0) or 0)
     except (TypeError, ValueError):
         port = 0
-    if not _verify_running_server(project_path, port, _lock_pid(existing)):
+    health = _verify_running_server(project_path, port, _lock_pid(existing))
+    if not health:
         return 1
     if requested_port is not None and port != requested_port:
         logger.error(
@@ -1623,20 +1658,48 @@ def _reuse_running_server(
             requested_port,
         )
         return 1
+    if require_live and health.get('live') is not True:
+        logger.error(
+            'live preview is already running for this project in plain mode (live=false) '
+            'on port %s; --live cannot reuse it because automatic slide polling is disabled. '
+            'Run --shutdown, then start again with --live',
+            port,
+        )
+        return 1
     url = _server_url(port)
     logger.info(
         'live preview already running for this project (pid=%s), reusing: %s',
         pid, url,
     )
-    if open_browser and not _open_browser(url):
+    if not open_browser:
+        logger.info('browser auto-open skipped (--no-browser); open %s manually', url)
+    elif _open_browser(url):
+        logger.info('browser launch requested for %s', url)
+    else:
         logger.info('browser did not auto-open; open %s manually', url)
     return 0
 
 
-def _open_browser_async(url: str, delay: float = 0.4) -> None:
-    """Open the browser shortly after Flask starts binding its socket."""
+def _open_browser_async(
+    url: str,
+    delay: float = 0.4,
+    *,
+    project_path: Optional[Path] = None,
+    port: Optional[int] = None,
+) -> None:
+    """Open the browser once Flask answers /api/health (or after delay fallback)."""
     def _open() -> None:
-        time.sleep(delay)
+        if project_path is not None and port is not None:
+            deadline = time.time() + 3.0
+            my_pid = os.getpid()
+            while time.time() < deadline:
+                try:
+                    _require_server_identity(project_path, port, my_pid)
+                    break
+                except (OSError, ValueError):
+                    time.sleep(0.1)
+        else:
+            time.sleep(delay)
         _open_browser(url)
 
     threading.Thread(target=_open, daemon=True).start()
@@ -1719,6 +1782,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             project_path=project_path,
             open_browser=not args.no_browser,
             requested_port=args.port,
+            require_live=args.live,
         )
 
     runtime_dir = _runtime_dir(project_path)
@@ -1726,13 +1790,17 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.daemon:
         existing = _read_lock(lock_file)
-        if existing and _process_alive(_lock_pid(existing)):
-            return _reuse_running_server(
-                existing,
-                project_path=project_path,
-                open_browser=not args.no_browser,
-                requested_port=args.port,
-            )
+        existing_pid = _lock_pid(existing)
+        if existing:
+            if existing_pid != os.getpid() and _process_alive(existing_pid):
+                return _reuse_running_server(
+                    existing,
+                    project_path=project_path,
+                    open_browser=not args.no_browser,
+                    requested_port=args.port,
+                    require_live=args.live,
+                )
+            _clear_lock(lock_file)
 
         try:
             runtime_dir.mkdir(parents=True, exist_ok=True)
@@ -1783,7 +1851,11 @@ def main(argv: Optional[list[str]] = None) -> int:
                 return 1
         url = _server_url(port)
         server_pid = _wait_for_ready(
-            port, proc, project_path, launch_token=launch_token
+            port,
+            proc,
+            project_path,
+            launch_token=launch_token,
+            require_live=args.live,
         )
         if not server_pid:
             if proc.poll() is None:
@@ -1792,7 +1864,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
         logger.info('started live preview in background: %s (pid=%s)', url, server_pid)
         logger.info('log: %s', log_path)
-        if not args.no_browser and not _open_browser(url):
+        if args.no_browser:
+            logger.info('browser auto-open skipped (--no-browser); open %s manually', url)
+        elif _open_browser(url):
+            logger.info('browser launch requested for %s', url)
+        else:
             logger.info('browser did not auto-open; open %s manually', url)
         return 0
 
@@ -1822,6 +1898,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             project_path=project_path,
             open_browser=not args.no_browser,
             requested_port=args.port,
+            require_live=args.live,
         )
     # atexit covers normal interpreter shutdown (Ctrl+C / SystemExit);
     # /api/shutdown and idle timeout call _release_lock directly before
@@ -1855,8 +1932,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
 
     url = _server_url(port)
-    if not args.no_browser:
-        _open_browser_async(url)
+    if args.no_browser:
+        logger.info('browser auto-open skipped (--no-browser); open %s manually', url)
+    else:
+        _open_browser_async(url, project_path=project_path, port=port)
 
     mode = "live preview (auto-startup)" if args.live else "live preview"
     svg_count = len(list(svg_output.glob('*.svg')))

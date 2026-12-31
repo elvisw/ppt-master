@@ -310,15 +310,15 @@ For common commands, Start-mode guidance, and object-level customization, see [A
 
 ## Q: Which AI model works best?
 
-Any mainstream model that can work with your agent's file and command tools can drive PPT Master. For a fast, low-cost option, try **DeepSeek-Flash on Qoder CLI**. In v7.3.0, local Python tools handle diagram layout, text measurement, and the conversion of chart and table data to editable PowerPoint objects.
+Any mainstream model that can work with your agent's file and command tools can drive PPT Master. For a fast, low-cost option, try **DeepSeek-Flash on Qoder CLI**. In v8.x, local Python tools handle diagram layout, text measurement, and the conversion of chart and table data to editable PowerPoint objects.
 
 For very long documents or nuanced editing, a long-context model such as **[Kimi K3.1](https://www.kimi.com/code/?aff=ppt-master)**, Gemini, GPT, or Claude can keep more source material in view. [AI image generation](./image-generation.md) is optional and can help when a deck needs custom photography or illustrations.
 
 ## Q: Someone said PPT Master is "just a toy" — is that fair?
 
-Try a real edit in PowerPoint. In the [10-deck DeepSeek-Flash Showcase](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash), download the GLP-1 deck ending in `_native_charts_tables.pptx`. On slide 3, select the chart and choose **Edit Data** to change a value in the embedded Excel workbook. On slide 5, edit a table cell directly. Each example includes the brief and prompt so you can compare the input with the finished slides.
+Try a real edit in PowerPoint. In the [10-deck DeepSeek-Flash Showcase](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash), download the GLP-1 deck (`ppt169_ds_02_glp1_biotech.pptx`). On slide 5, select the chart and choose **Edit Data** to change a value in the embedded Excel workbook. On slide 14, edit a table cell directly (or compare the matched plain vs. `_native_charts_tables.pptx` pair in the Zero-Carbon City deck). Each example includes the brief and prompt so you can compare the input with the finished slides.
 
-> **Need model access?** For Kimi K3.1, project sponsor [Kimi Code](https://www.kimi.com/code/?aff=ppt-master) offers direct pay-as-you-go access; for multi-provider pay-as-you-go access across Gemini, GPT, Claude, and other mainstream models without a subscription, check sponsors [PackyCode](https://www.packyapi.ai/register?aff=ppt-master), [APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER) and [RunAPI](https://runapi.site/register?aff=WMLJ); or check service partner [Baomiao AI Manager](https://www.deskbuff.cn/) for one-click setup of mainstream Agents, runtime, the PPT Master Skill, and domestic LLM APIs. See the [README](../README.md) for each sponsor's exclusive perks.
+> **Need model access?** For Kimi K3.1, project sponsor [Kimi Code](https://www.kimi.com/code/?aff=ppt-master) offers direct pay-as-you-go access; for multi-provider pay-as-you-go access across Gemini, GPT, Claude, and other mainstream models without a subscription, check sponsors [PackyCode](https://www.packyapi.ai/register?aff=ppt-master), [APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER) and [RunAPI](https://runapi.site/register?aff=WMLJ); or check service partner [Baomiao AI Manager](https://www.deskbuff.cn/?channel=9190) for one-click setup of mainstream Agents, runtime, the PPT Master Skill, and domestic LLM APIs. See the [README](../README.md) for each sponsor's exclusive perks.
 
 One last thing: this is a free, solo-maintained open-source project. If it fits your needs, use it — I'm glad it helps; if it doesn't, pick another tool. Sincere feedback and suggestions are always welcome, because that's how the project gets a little better over time.
 
@@ -378,6 +378,12 @@ Yes. You can **interrupt the workflow at any time** — after the first few page
 
 For post-generation fixes, simply tell the AI: "Page 3 has a layout issue — the title overlaps the chart" and it will fix that specific SVG.
 
+## Q: Can I borrow the look of a PDF or screenshot for a new presentation?
+
+Yes. Try “Borrow the typography and chart styles from pages 2 and 5 of this PDF. Independently research electric vehicle exports and present the findings.” You can mix local PDFs, PPTX files, and static PNG, JPEG, or WebP images. The reference does not set the slide count or canvas.
+
+If the PDF should also supply facts, specify which data to use. For an editable recreation of each screenshot, ask for `image-to-pptx`. PDF and image reference summaries omit body text and OCR, but page previews still show visible text.
+
 ## Q: I have an existing PPT and want to build on it — which route should I use?
 
 Think of "using an existing PPT" as two questions: **keep its content or not**, and **keep its design (layout + visuals) or not**. The four combinations map to three processing paths plus the option to keep the original unchanged:
@@ -386,7 +392,7 @@ Think of "using an existing PPT" as two questions: **keep its content or not**, 
 |---|---|---|
 | Keep content + redo layout | **Generate PPTX + beautify profile** | Page count, page order, per-slide wording, chart/table data |
 | Replace content + keep exact slide shell | **Edit Native PPTX** | Native source design; unchanged pages stay byte-for-byte, while selected pages may be edited, reordered, repeated, or omitted |
-| Reference 1–N PPTs for one-off style/layout + new content | **Generate PPTX + `inspect-reference`** | New content lives strictly in `sources/`; reference decks are isolated under `analysis/reference_decks/` for SVG/color/font/contact-sheet cues without building a reusable template |
+| Borrow style and layout from PPTX files, PDFs, or static images for new content | **Generate PPTX + `inspect-reference`** | Visual analysis stays in `analysis/reference_decks/`, separate from the new content in `sources/`. No reusable template is required |
 | Keep only content, redo design and pagination | **Generate PPTX** | Source facts; story structure and page count may change |
 | Keep content + keep design | No generation needed | Use the original file |
 

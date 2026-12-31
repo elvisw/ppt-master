@@ -80,12 +80,12 @@ Choose one of two clean single-directory layouts:
 
 **Optional.** By default PPT Master uses **free design** — you don't need a template, and you can skip to the next section. Reach for one when a deck must reuse a brand identity, a communication/design method, a fixed layout set, or a recurring deck application.
 
-**Three ways to work with an existing `.pptx`, depending on what you want back:**
+**Three ways to reuse a design**
 
 | You want… | Route | What happens |
 |---|---|---|
-| **Use this deck's native slide shells with new content** | Edit Native PPTX | Imports a round-trip workspace; unchanged pages restore byte-for-byte, `page_plan.json` may select/reorder/repeat/omit pages, and only planned pages are edited. |
-| **Borrow style/layout from 1–N reference decks for a one-off new deck** | Generate PPTX + isolated reference inspection | Pass the reference `.pptx` file(s) alongside your new material; visual cues, SVGs, colors, fonts, and contact sheets are isolated under `analysis/reference_decks/` (never mixed into `sources/`), and a fresh deck is authored directly without building a reusable template workspace. |
+| **Use an existing PPTX's native slide shells with new content** | Edit Native PPTX | Imports a round-trip workspace; unchanged pages restore byte-for-byte, `page_plan.json` may select/reorder/repeat/omit pages, and only planned pages are edited. |
+| **Borrow style and layout for one new deck** | Generate PPTX + `inspect-reference` | Provide any mix of PPTX files, PDFs, and static PNG, JPEG, or WebP images alongside your new material. Visual analysis stays in `analysis/reference_decks/`, separate from `sources/`. No template workspace is needed. |
 | **Build a recurring reusable design system, then generate future decks** | Create Template → Generate PPTX | Creates a validated Brand, Style, Layout, or Deck workspace from the reference, then authors a fresh deck. The new story, structure, and page count can differ from the source. |
 
 For the first, give the AI your `.pptx` plus your concrete replacement material and ask it to "keep this deck's native template shell and fill in the new content" — see the [Edit Native PPTX profile](../skills/ppt-master/workflows/profiles/edit-native-pptx.md). The rest of this section covers create-template.
@@ -140,9 +140,12 @@ Quick Mode is the default. State any constraints up front. The AI makes the rema
 ```
 You: Make a deck from sources/report.pdf.
 You: Turn this report into about 8 slides with a dark corporate look.
+You: Use report.pdf only for its palette and chart style. Build a sales review from sales.xlsx.
 ```
 
-**Templates & reference decks.** For recurring reusable templates, supply up to one exact workspace root per kind (Brand, Style, Layout, Deck); the agent validates and installs them directly (Layout or Deck normally yields native Master/Layout/placeholder structure). For a **one-off** deck modeled on 1–N reference `.pptx` files plus new content, simply pass both — the agent keeps reference decks out of `sources/`, runs `project_manager.py inspect-reference` to inspect their SVGs, colors, fonts, and contact sheet, reuses any generic background assets as needed, and generates your new deck directly in one pass without building a full template workspace.
+**Templates & visual references.** For recurring templates, supply up to one exact workspace root per kind (Brand, Style, Layout, Deck). The agent validates and installs them directly (Layout or Deck normally yields native Master/Layout/placeholder structure).
+
+For one-off references, `project_manager.py inspect-reference` checks every slide and every PDF page by default. PDFs over 100 pages are sampled uniformly with a warning. The agent reviews all contact sheets (up to 16 pages each), then examines representative layouts in detail. Use `--pages` for specific PDF close-ups or omitted pages. If you supply only a topic and visual references, the agent researches the topic independently.
 
 **Materials.** The AI converts sources, researches factual gaps, and prepares images and icons as needed. It authors editable shapes, charts, tables, and math directly. If an irreplaceable file is missing, the AI asks for it. If automated image generation or required slicing fails after retries, it continues with editable text, SVG, or prepared assets and reports the substitution.
 
@@ -154,7 +157,7 @@ You: Turn this report into about 8 slides with a dark corporate look.
 
 ## Guided Mode
 
-Ask to confirm constraints upfront, supply a reference document, or review the outline before authoring. You can also request Guided Mode by name.
+Ask to confirm constraints upfront, supply a reference spec document, or review the outline before authoring. You can also request Guided Mode by name.
 
 Stage 1 confirms optional `reference_doc`, communication inputs, canvas, and template choice. After any selected templates are installed, Stage 2 opens a single-screen constraint board where every unspecified dimension defaults to **Unrestricted** — you only fill hard constraints (such as `custom_requirements`, page count, image usage, delivery purpose, or optional visual locks) and choose whether to plan a detailed outline, without AI-generated style directions locking you in. The agent records your decisions in `design_spec.md` and compiles `spec_lock.md` from it.
 
@@ -166,7 +169,7 @@ Stage 1 confirms optional `reference_doc`, communication inputs, canvas, and tem
 
 ## Live preview & visual edits
 
-When you request live preview, Guided Mode opens a browser preview at the URL reported by the launcher while the deck is being generated. It prefers `http://localhost:6060` and uses the next free port when `6060` is occupied.
+In local interactive runs, both Quick Mode and Guided Mode open a browser live preview before P01 at the URL reported by the launcher while the deck is being generated (skip on headless/remote runs unless requested). It prefers `http://localhost:6060` and uses the next free port when `6060` is occupied.
 
 - **Watch pages render live** as the AI produces them.
 - **Edit directly, no AI** — select an element to change its text, color, font, or size in the side panel; drag it to reposition, or nudge with the arrow keys (`Shift` = 10px). `Ctrl+Z` undoes. Edits preview instantly and write to `svg_output/` when you click **Apply changes**.
