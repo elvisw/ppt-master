@@ -41,7 +41,7 @@ English | [Simplified Chinese](./README_CN.md)
 
 ## ❤️ Sponsors
 
-This project is kept free and open source with the support of <a href="https://www.kimi.com/code/?aff=ppt-master">Kimi</a>, <a href="https://www.packyapi.ai/register?aff=ppt-master">PackyCode</a>, <a href="https://apikey.fan/register?aff=PPT-MASTER">APIKEY.FAN</a>, <a href="https://runapi.site/register?aff=WMLJ">RunAPI</a>, <a href="https://www.deskbuff.cn/">Baomiao AI Manager</a> and other sponsors.
+This project is kept free and open source with the support of <a href="https://www.kimi.com/code/?aff=ppt-master">Kimi</a>, <a href="https://www.packyapi.ai/register?aff=ppt-master">PackyCode</a>, <a href="https://apikey.fan/register?aff=PPT-MASTER">APIKEY.FAN</a>, <a href="https://runapi.site/register?aff=WMLJ">RunAPI</a>, <a href="https://www.deskbuff.cn/?channel=9190">Baomiao AI Manager</a> and other sponsors.
 
 > **[Want to appear here?](SPONSORING.md)**
 
@@ -72,8 +72,8 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
     <td>Thanks to RunAPI for sponsoring this project! RunAPI is an efficient and stable API platform — a single API Key gives you access to 150+ leading models, including OpenAI, Claude, Gemini, DeepSeek, and Grok, at prices as low as <strong>10% of official rates</strong>, with exceptional stability and seamless compatibility with tools like Claude Code. RunAPI offers an exclusive perk for PPT Master users: register and contact an administrator via <a href="https://runapi.site/register?aff=WMLJ">our dedicated link</a> to claim <strong>¥7 in free credit</strong>.</td>
   </tr>
   <tr>
-    <td width="180"><a href="https://www.deskbuff.cn/"><img src="docs/assets/sponsors/baomiao.png" alt="Baomiao AI Manager" width="150"></a></td>
-    <td>Want to run PPT Master without setup or connection headaches? Baomiao AI Manager (暴喵 AI 管家) (<a href="https://www.deskbuff.cn/">deskbuff.cn</a>) one-click installs the PPT Master Skill and runtime, with mainstream AI Agents ready out of the box on a stable direct connection, plus curated plugins and domestic LLM APIs—ready in one click.<blockquote>Exclusive Offer: Sign in with code 【PPTM】to claim free membership + API credits (for token usage) and create your first AI deck at zero cost!</blockquote></td>
+    <td width="180"><a href="https://www.deskbuff.cn/?channel=9190"><img src="docs/assets/sponsors/baomiao.png" alt="Baomiao AI Manager" width="150"></a></td>
+    <td>Want to run PPT Master without setup or connection headaches? Baomiao AI Manager (暴喵 AI 管家) (<a href="https://www.deskbuff.cn/?channel=9190">deskbuff.cn</a>) one-click installs the PPT Master Skill and runtime, with mainstream AI Agents ready out of the box on a stable direct connection, plus curated plugins and domestic LLM APIs—ready in one click.<blockquote>Exclusive Offer: Sign in with code 【PPTM】to claim free membership + API credits (for token usage) and create your first AI deck at zero cost!</blockquote></td>
   </tr>
 </table>
 
@@ -92,36 +92,36 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
 <table>
   <tr>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_01_dunhuang_art&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_01_dunhuang_art.webp" alt="Museum editorial — Dunhuang Murals (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Dunhuang Murals</b> — Cave details, four Excel charts and a conservation table</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_01_dunhuang_art&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_01_dunhuang_art.webp" alt="Museum editorial — Dunhuang Murals (DeepSeek-Flash, v8.4.0)" /></a><br/>
+      <sub><b>Dunhuang Murals</b> — Sculpted wave cover, 4 native Excel charts &amp; 108 object animations</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_06_bauhaus_design&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_06_bauhaus_design.webp" alt="Constructivist design — Bauhaus Centennial (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Bauhaus Centennial</b> — Constructivist grid: bold primary geometry &amp; archival architecture</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_06_bauhaus_design&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_06_bauhaus_design.webp" alt="Bauhaus design history — Bauhaus Centennial (DeepSeek-Flash, v8.4.0)" /></a><br/>
+      <sub><b>Bauhaus Centennial</b> — Curved architectural frame, 2 Excel charts &amp; 1 native lineage table</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_07_quantum_blueprint&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_07_quantum_blueprint.webp" alt="Engineering blueprint — Superconducting Quantum Computer (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Quantum Blueprint</b> — Engineering schematic: pure-vector cryostat diagrams &amp; native charts</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_07_quantum_blueprint&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_07_quantum_blueprint.webp" alt="Engineering blueprint — Superconducting Quantum Computer (DeepSeek-Flash, v8.4.0)" /></a><br/>
+      <sub><b>Quantum Blueprint</b> — Navy schematic: 5-stage cryostat, QEC loop &amp; 2 native Excel charts</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_08_indie_game_launch&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_08_indie_game_launch.webp" alt="Retro-zine pitch deck — Starport Chronicles (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Indie Game Launch</b> — Editable pixel art, five Excel charts and two native tables</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_02_glp1_biotech&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_02_glp1_biotech.webp" alt="Institutional biotech report — GLP-1 Wave (DeepSeek-Flash, v8.4.0)" /></a><br/>
+      <sub><b>GLP-1 Biotech Report</b> — 4 native Excel charts (waterfall &amp; funnel) and 1 native table</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_02_glp1_biotech&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_02_glp1_biotech.webp" alt="Institutional biotech report — GLP-1 Wave (DeepSeek-Flash)" /></a><br/>
-      <sub><b>GLP-1 Biotech Report</b> — Institutional research: native funnel, Excel charts &amp; tables</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_08_indie_game_launch&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_08_indie_game_launch.webp" alt="Pixel-art pitch deck — Starport Chronicles (DeepSeek-Flash, v8.4.0)" /></a><br/>
+      <sub><b>Indie Game Launch</b> — Pixel-art harbor pitch deck with 6 native Excel charts</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_10_garden_ink&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_10_garden_ink.webp" alt="Ink-wash aesthetics — Jiangnan Gardens &amp; Song Painting (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Jiangnan Gardens</b> — Garden photographs and diagrams of three perspectives in painting</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_10_garden_ink&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_10_garden_ink.webp" alt="Ink-wash editorial — Jiangnan Gardens &amp; Song Painting (DeepSeek-Flash, v8.4.0)" /></a><br/>
+      <sub><b>Jiangnan Gardens</b> — Ink-wash scroll aesthetic, 3 Excel charts &amp; 1 native garden table</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <strong>DeepSeek-Flash generated these six decks in Qoder CLI.</strong> The selection includes first runs and independent retests. Each gallery entry records its prompt, source brief and credits.<br/>
+  <strong>DeepSeek-Flash generated all six decks in Qoder CLI on PPT Master v8.4.0 (Quick Mode default) from the same zero-steering one-sentence prompt.</strong> Each gallery entry records its prompt, source brief and credits.<br/>
   <sub>Downloading any .pptx and opening it in PowerPoint is the fastest way to feel real native editability.<br/><a href="https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash"><strong>Explore all 10 DeepSeek-Flash showcase decks (with prompts &amp; credit costs) →</strong></a> · <a href="https://hugohe3.github.io/ppt-master-examples/">Browse all examples</a> · <a href="https://github.com/hugohe3/ppt-master-examples">Source repository</a> · <a href="./docs/why-ppt-master.md">Why PPT Master?</a></sub>
 </p>
 
@@ -133,9 +133,9 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
 
 That depth is **a direction of travel, not a static checklist.** PPT Master's north star is steady convergence with PowerPoint itself — integrating more native capabilities release after release to narrow the gap between what AI generates and what you would build by hand. The [PowerPoint ↔ SVG Mapping Guide](./docs/powerpoint-svg-mapping.md) documents exact coverage feature by feature — SmartArt is a deliberate omission, not a gap.
 
-In practice, it runs as a workflow ("skill") inside any agent-capable AI tool: ask in chat — "make a deck from this PDF" — and **Quick Mode** runs by default to analyze sources, author slides, verify rendered previews, and export a natively editable `.pptx` locally in one pass; ask to confirm constraints upfront, supply a reference document, or review an outline first to enter **Guided Mode**. No coding required; you do three things — install Python, open an AI tool, drop in your material.
+It runs as a workflow ("skill") inside any agent-capable AI tool. Ask in chat — "make a deck from this PDF" — and **Quick Mode** runs by default to analyze sources, author slides, verify rendered previews, and export a natively editable `.pptx` locally in one pass. To enter **Guided Mode**, ask to confirm constraints upfront, supply a reference spec document, or review an outline first. No coding required — install Python, open an AI tool, and drop in your material.
 
-Generating a new deck from source documents is the main pipeline, but not the only route: PPT Master can also **match the visual style and layout cues of 1–N reference `.pptx` decks for a one-off new deck without mixing old content**, distill recurring reusable brand / style / layout / deck workspaces, fill an existing `.pptx` with new content while preserving its design, or add native transitions, animations, and narration to a finished deck — each route with an explicit preservation contract. How to use each capability → [Getting Started](./docs/getting-started.md).
+PPT Master can also **borrow the style and layout of one or more PPTX files, PDFs, or static images for a new deck while keeping the content separate**. It can build reusable brand / style / layout / deck workspaces, fill an existing `.pptx` while preserving its design, or add native transitions, animations, and narration to a finished deck. See [Getting Started](./docs/getting-started.md).
 
 On top of that native depth, this form comes with three promises:
 
@@ -264,7 +264,7 @@ Never used one of these? Don't worry — in this project they play exactly one r
 
 **🔀 Juggling several providers?** Once you hold keys from more than one of them, [cc-switch](https://github.com/farion1231/cc-switch) — a cross-platform desktop app — lets you one-click switch API providers for Claude Code, Codex, Gemini CLI and more, no manual config editing.
 
-Want to skip setup and connection issues? Service partner [Baomiao AI Manager](https://www.deskbuff.cn/) one-click installs mainstream Agents, runtime, and the PPT Master Skill—use code 【PPTM】 for free perks (details at top).
+Want to skip setup and connection issues? Service partner [Baomiao AI Manager](https://www.deskbuff.cn/?channel=9190) one-click installs mainstream Agents, runtime, and the PPT Master Skill—use code 【PPTM】 for free perks (details at top).
 
 ### 3. Set Up
 
@@ -342,7 +342,7 @@ You: Make a 5-slide deck from projects/q3-report/sources/report.pdf. Confirm my 
 
 > **Output** — Find your editable DrawingML deck in `exports/<name>_<timestamp>.pptx`. Guided Mode also runs a separate preview step for `svg_final/`. Charts and tables ship as editable shapes by default. Pass `--native-charts-and-tables` for data-backed PowerPoint Chart / Table objects with **Edit Data** and the filename suffix `_native_charts_tables.pptx` (delivery verification automatically reconciles source data, OOXML caches, and embedded Excel workbooks). Formulas compile to editable OMML for PowerPoint 2010+. See the [FAQ](./docs/faq.md) for backups, notes, animations, narration, and compatibility.
 
-> **Already have one or more `.pptx` files?** Just describe your goal: (1) keep the existing slide shell and fill/edit selected slides → ask to "fill this deck with the new content" (unchanged slides stay byte-for-byte); (2) **reference 1–N `.pptx` decks for one-off visual style and layout with new content** → pass both and the AI isolates visual cues without mixing old content; (3) build a recurring reusable template workspace → ask to create a reusable template. See the [FAQ](./docs/faq.md).
+> **Already have a design in mind?** Supply a PPTX, PDF, or static image and say “Use this only for style and layout. Build the deck from my spreadsheet.” To preserve an existing PowerPoint design, say “Fill this PPTX with the new content” (unchanged slides stay byte-for-byte intact). For repeated use, ask for a reusable template. See the [FAQ](./docs/faq.md).
 
 > **Something went wrong?** If the AI loses context, ask it to read `skills/ppt-master/SKILL.md`; for everything else, check the **[FAQ](./docs/faq.md)** — it covers model selection, layout issues, export problems, and more. Continuously updated from real user reports.
 
@@ -390,7 +390,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to get involved.
 
 See [third-party icon notices](./skills/ppt-master/templates/icons/THIRD_PARTY_NOTICES.md) for pinned versions, licenses, attribution, compatibility overlays, and trademark boundaries.
 
-The optional PDF converter depends on [PyMuPDF](https://pymupdf.readthedocs.io/), which is licensed under AGPL-3.0 rather than MIT; it is only needed for PDF sources. See [conversion.md](./skills/ppt-master/scripts/docs/conversion.md) before redistributing a bundle that includes it.
+The optional [PyMuPDF](https://pymupdf.readthedocs.io/) dependency (AGPL-3.0) powers `pdf_to_md.py`, `pptx_delivery_check.py --pdf`, fallback PDF previews when `pdftoppm` is absent, and full PDF analysis in `inspect-reference`. Without it, PDF reference inspection can use Poppler for raster analysis. See [conversion.md](./skills/ppt-master/scripts/docs/conversion.md) before redistributing a bundle that includes PyMuPDF.
 
 ## Related Tools
 
@@ -431,7 +431,7 @@ PPT Master is currently built and maintained primarily by me. Every new template
 &nbsp;
 <a href="https://runapi.site/register?aff=WMLJ"><img src="docs/assets/sponsors/runapi.png" alt="RunAPI" height="40" /></a>
 &nbsp;
-<a href="https://www.deskbuff.cn/"><img src="docs/assets/sponsors/baomiao.png" alt="Baomiao AI Manager" height="40" /></a>
+<a href="https://www.deskbuff.cn/?channel=9190"><img src="docs/assets/sponsors/baomiao.png" alt="Baomiao AI Manager" height="40" /></a>
 &nbsp;
 <a href="https://m.do.co/c/547f129aabe1"><img src="https://opensource.nyc3.cdn.digitaloceanspaces.com/attribution/assets/PoweredByDO/DO_Powered_by_Badge_blue.svg" alt="Powered by DigitalOcean" height="40" /></a>
 

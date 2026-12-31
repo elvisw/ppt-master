@@ -667,6 +667,8 @@ def analyze_page_framing(
             ):
                 non_rect_visual = True
             continue
+        if _effective_attr(elem, "data-pptx-role", parent_by_id, root) == "background":
+            continue
         touches_edge = (
             ix <= vx + 2.0
             or iy <= vy + 2.0
@@ -710,7 +712,7 @@ def summarize_deck_framing(page_entries: list[tuple[str, dict]]) -> dict:
     if pages == 0:
         return {}
     content = [
-        entry for _, entry in page_entries if entry.get("page_role") not in {"cover", "closing", "section"}
+        entry for _, entry in page_entries if entry.get("page_role") not in {"cover", "ending", "closing", "section"}
     ]
     content_panels = sum(int(entry.get("content_panels", 0)) for _, entry in page_entries)
     stroked_panels = sum(int(entry.get("stroked_panels", 0)) for _, entry in page_entries)

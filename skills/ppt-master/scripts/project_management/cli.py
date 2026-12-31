@@ -5,7 +5,8 @@ Usage:
     python3 scripts/project_manager.py init <project_name> [--format <registered_format>]
         [--dir <path>] [--quick-generate]
     python3 scripts/project_manager.py import-sources <project_path> <source1> [<source2> ...] [--move | --copy]
-    python3 scripts/project_manager.py inspect-reference <project_path> <ref.pptx> [...] [--skip-preview] [--json]
+    python3 scripts/project_manager.py inspect-reference <project_path> <ref> [ref ...]
+        [--max-pages N | --pages LIST] [--skip-preview] [--json]
     python3 scripts/project_manager.py scaffold-spec <project_path>
     python3 scripts/project_manager.py scaffold-lock <project_path>
     python3 scripts/project_manager.py compile-lock <project_path> [--json]
@@ -47,13 +48,13 @@ from urllib.parse import urlparse
 
 from . import quick_verify
 from .commands import COMMAND_STAGES, next_commands, next_commands_hint
-from .page_context import (
-    build_page_context,
-    page_context_usage_report,
-    record_page_context_usage,
-    render_page_context,
+from .paths import (
+    PROJECTS_ROOT,
+    REPO_ROOT,
+    SCRIPTS_DIR,
+    SOURCE_TO_MD_DIR,
+    projects_root,
 )
-from .paths import (REPO_ROOT, SCRIPTS_DIR, SOURCE_TO_MD_DIR, PROJECTS_ROOT, projects_root,)
 from .project_specs import scaffold_project_artifact, validate_project_artifacts
 
 if str(SCRIPTS_DIR) not in sys.path:
@@ -65,6 +66,7 @@ from workflow_log import append_note  # noqa: E402
 try:
     from project_utils import (
         CANVAS_FORMATS,
+        DEFERRED_CANVAS_MESSAGE,
         get_project_info as get_project_info_common,
         normalize_canvas_format,
         validate_project_structure,
@@ -76,6 +78,7 @@ except ImportError:
         sys.path.insert(0, str(tools_dir))
     from project_utils import (  # type: ignore
         CANVAS_FORMATS,
+        DEFERRED_CANVAS_MESSAGE,
         get_project_info as get_project_info_common,
         normalize_canvas_format,
         validate_project_structure,
@@ -107,10 +110,6 @@ BITMAP_IMAGE_SUFFIXES = {
 IMAGE_ASSET_SUFFIXES = BITMAP_IMAGE_SUFFIXES | {
     ".emf", ".wmf", ".svg",
 }
-DEFERRED_CANVAS_MESSAGE = (
-    "Canvas is determined during authoring and recorded in spec_lock.md "
-    "(Guided Mode) or the first SVG (Quick Mode)."
-)
 
 
 _IMPORT_LOCK_FILENAME = ".import-sources.lock"
@@ -322,11 +321,29 @@ def is_within_path(path: Path, parent: Path) -> bool:
         return False
 
 
+def _is_conversion_profile_sidecar(path_str: str) -> bool:
+    return path_str.lower().endswith(".conversion_profile.json")
+
+
 def _has_usable_import(summary: dict[str, list[str]]) -> bool:
     """Return whether import-sources produced at least one usable source artifact."""
-    return any(
-        summary.get(key)
-        for key in ("archived", "markdown", "assets", "images", "analysis")
+    failed_conversions = set(summary.get("conversion_failures") or ())
+    usable_archived = [
+        item for item in (summary.get("archived") or ())
+        if item not in failed_conversions and not _is_conversion_profile_sidecar(item)
+    ]
+    failed_analysis = set(summary.get("failed_analysis") or ())
+    usable_analysis = [
+        item for item in (summary.get("analysis") or ())
+        if item not in failed_analysis
+    ]
+    return bool(
+        usable_archived
+        or usable_analysis
+        or any(
+            summary.get(key)
+            for key in ("markdown", "assets", "images")
+        )
     )
 
 
@@ -415,6 +432,22 @@ class ProjectManager:
         if project_path.exists():
             raise FileExistsError(f"Project directory already exists: {project_path}")
 
+        from preflight import EnvironmentPreflightError, check_environment
+
+        env_report = check_environment(
+            profile="quick" if quick_generate else "guided",
+        )
+        if not env_report.ok:
+            raise EnvironmentPreflightError(env_report)
+        for warning in env_report.warnings:
+            print(f"[WARN] {warning}", file=sys.stderr)
+        for advisory in env_report.advisory:
+            detail = f" ({advisory.note})" if advisory.note else ""
+            print(
+                f"[WARN] Optional capability unavailable: {advisory.package}: {advisory.reason}{detail}",
+                file=sys.stderr,
+            )
+
         project_dirs = (
             ("svg_output",)
             if quick_generate
@@ -456,7 +489,8 @@ class ProjectManager:
                     "- `templates/`: project templates\n"
                     "- `live_preview/`: browser preview runtime files and history (lock.json, server.log, edits.jsonl, annotations.jsonl)\n"
                     "- `sources/`: source materials and normalized markdown\n"
-                    "- `analysis/`: machine-extracted intermediate analysis (PPTX intake, image_analysis.csv) — the pipeline's canonical must-read source/asset facts\n"
+                    "- `analysis/`: read PPTX intake and image_analysis.csv for source and asset facts. "
+                    "Keep `reference_decks/` isolated for visual guidance only.\n"
                     "- `validation/`: cold workflow audit log, SVG quality reports, and PPTX postflight audit reports\n"
                     "- `exports/`: final native DrawingML pptx deliverables only (timestamped); `_native_charts_tables.pptx` name with `--native-charts-and-tables`, `_narrated.pptx` name when narration audio is embedded\n"
                     "- `backup/<timestamp>/`: svg_output/ archive for exports to the default output path "
@@ -547,6 +581,8 @@ class ProjectManager:
 
         if result.stdout.strip():
             print(result.stdout.strip())
+        if result.stderr.strip():
+            print(result.stderr.strip(), file=sys.stderr)
 
     def _import_pdf(self, pdf_path: Path, markdown_path: Path) -> None:
         route = build_conversion_command(
@@ -980,6 +1016,8 @@ class ProjectManager:
             "analysis": [],
             "notes": [],
             "skipped": [],
+            "conversion_failures": [],
+            "failed_analysis": [],
         }
         moved_web_sources: dict[Path, Path] = {}
 
@@ -1051,6 +1089,7 @@ class ProjectManager:
                 except Exception as exc:  # pragma: no cover - summary path
                     archived = self._archive_url_record(sources_dir, item)
                     summary["url_records"].append(str(archived))
+                    summary["conversion_failures"].append(item)
                     summary["skipped"].append(f"{item}: {exc}")
                     continue
 
@@ -1058,6 +1097,7 @@ class ProjectManager:
                     markdown_path.unlink(missing_ok=True)
                     archived = self._archive_url_record(sources_dir, item)
                     summary["url_records"].append(str(archived))
+                    summary["conversion_failures"].append(item)
                     summary["skipped"].append(f"{item}: URL conversion produced no usable Markdown")
                     continue
 
@@ -1271,8 +1311,10 @@ class ProjectManager:
                     summary["markdown"].append(str(markdown_path))
                     record_companion(markdown_path)
                 except Exception as exc:  # pragma: no cover - summary path
+                    summary["conversion_failures"].append(str(archived_path))
                     summary["skipped"].append(f"{item}: PDF conversion failed ({exc})")
             elif suffix in PRESENTATION_SUFFIXES:
+                intake_str: str | None = None
                 try:
                     intake_dir = self._import_pptx_intake(archived_path, project_dir)
                     intake_str = str(intake_dir)
@@ -1297,7 +1339,12 @@ class ProjectManager:
                     self._import_presentation(archived_path, markdown_path)
                     summary["markdown"].append(str(markdown_path))
                     record_companion(markdown_path)
+                    if intake_str and intake_str in summary["failed_analysis"]:
+                        summary["failed_analysis"].remove(intake_str)
                 except Exception as exc:  # pragma: no cover - summary path
+                    summary["conversion_failures"].append(str(archived_path))
+                    if intake_str and intake_str not in summary["failed_analysis"]:
+                        summary["failed_analysis"].append(intake_str)
                     summary["skipped"].append(f"{item}: presentation conversion failed ({exc})")
             elif suffix in EXCEL_SUFFIXES:
                 if has_explicit_markdown:
@@ -1318,6 +1365,7 @@ class ProjectManager:
                     summary["markdown"].append(str(markdown_path))
                     record_companion(markdown_path)
                 except Exception as exc:  # pragma: no cover - summary path
+                    summary["conversion_failures"].append(str(archived_path))
                     summary["skipped"].append(f"{item}: Excel conversion failed ({exc})")
             elif suffix in LEGACY_EXCEL_SUFFIXES:
                 summary["notes"].append(
@@ -1347,6 +1395,7 @@ class ProjectManager:
                     summary["markdown"].append(str(markdown_path))
                     record_companion(markdown_path)
                 except Exception as exc:  # pragma: no cover - summary path
+                    summary["conversion_failures"].append(str(archived_path))
                     summary["skipped"].append(f"{item}: document conversion failed ({exc})")
             elif suffix == ".txt":
                 markdown_path = self._normalize_text_source(archived_path, sources_dir)
@@ -1385,16 +1434,14 @@ class ProjectManager:
         )
 
         if project_path_obj.exists() and project_path_obj.is_dir():
-            project_info = get_project_info_common(str(project_path_obj))
+            info = get_project_info_common(str(project_path_obj))
             artifact_errors, artifact_warnings = validate_project_artifacts(
                 project_path_obj,
-                project_info,
+                info,
             )
             errors.extend(artifact_errors)
             warnings.extend(artifact_warnings)
 
-        if project_path_obj.exists() and project_path_obj.is_dir():
-            info = get_project_info_common(str(project_path_obj))
             if info.get("svg_files"):
                 svg_files = [project_path_obj / "svg_output" / name for name in info["svg_files"]]
                 expected_format = info.get("format")
@@ -1433,7 +1480,8 @@ def build_parser() -> argparse.ArgumentParser:
   python3 scripts/project_manager.py init demo
   python3 scripts/project_manager.py init widescreen --format ppt169
   python3 scripts/project_manager.py import-sources projects/demo file.md
-  python3 scripts/project_manager.py inspect-reference projects/demo report.pptx --json
+  python3 scripts/project_manager.py inspect-reference projects/demo brand.pptx report.pdf cover.png --json
+  python3 scripts/project_manager.py inspect-reference projects/demo report.pdf --pages 1,3-5
   python3 scripts/project_manager.py quick-verify projects/demo --json
   python3 scripts/project_manager.py compile-lock projects/demo
   python3 scripts/project_manager.py validate projects/demo
@@ -1489,8 +1537,16 @@ def build_parser() -> argparse.ArgumentParser:
         "inspect-reference", help="Inspect one-off visual references without importing content sources",
     )
     inspect.add_argument("project_path", type=Path, help="Existing project directory")
-    inspect.add_argument("references", type=Path, nargs="+", metavar="ref.pptx", help="Reference decks")
-    inspect.add_argument("--skip-preview", action="store_true", help="Skip LibreOffice rendering")
+    inspect.add_argument(
+        "references", type=Path, nargs="+", metavar="ref", help="Local PPTX, PDF or static PNG/JPEG/WebP",
+    )
+    inspect.add_argument(
+        "--max-pages", metavar="N", help="Sample uniformly only when a PDF exceeds N pages (default 100)",
+    )
+    inspect.add_argument(
+        "--pages", metavar="LIST", help="Full previews for selected pages of one PDF, e.g. 1,3-5. Excludes --max-pages",
+    )
+    inspect.add_argument("--skip-preview", action="store_true", help="Skip page PNGs and preview sheets")
     inspect.add_argument("--json", action="store_true", help="Print one compact JSON receipt")
 
     scaffold_spec = subparsers.add_parser(
@@ -1575,12 +1631,18 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "init":
-            project_path = manager.init_project(
-                args.project_name,
-                args.format,
-                base_dir=args.dir,
-                quick_generate=args.quick_generate,
-            )
+            from preflight import EnvironmentPreflightError
+
+            try:
+                project_path = manager.init_project(
+                    args.project_name,
+                    args.format,
+                    base_dir=args.dir,
+                    quick_generate=args.quick_generate,
+                )
+            except EnvironmentPreflightError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
             print(f"[OK] Project initialized: {project_path}")
             print("Next:")
             if args.quick_generate:
@@ -1632,6 +1694,12 @@ def main(argv: list[str] | None = None) -> int:
             import_complete = _has_usable_import(summary)
             if import_complete:
                 print(f"[OK] Imported sources into: {args.project_path}")
+                if summary.get("conversion_failures"):
+                    print(
+                        f"[WARN] {len(summary['conversion_failures'])} source conversion(s) failed; "
+                        "check Skipped below before continuing.",
+                        file=sys.stderr,
+                    )
             else:
                 print(
                     f"[ERROR] No usable sources imported into: {args.project_path}",
@@ -1686,7 +1754,10 @@ def main(argv: list[str] | None = None) -> int:
                 if args.command == "inspect-reference":
                     from .reference_decks import format_inspection, inspect_references
 
-                    receipt = inspect_references(args.project_path, args.references, skip_preview=args.skip_preview)
+                    receipt = inspect_references(
+                        args.project_path, args.references, skip_preview=args.skip_preview,
+                        max_pages=args.max_pages, pages=args.pages,
+                    )
                 elif args.command == "reconstruct-spec":
                     from .reconstruct_spec import reconstruct_spec
 
@@ -1756,6 +1827,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "page-context":
+            from .page_context import build_page_context, record_page_context_usage, render_page_context
+
             result = build_page_context(args.project_path, args.page)
             output, measured_reads = render_page_context(
                 result,
@@ -1778,6 +1851,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "page-context-report":
+            from .page_context import page_context_usage_report
+
             report = page_context_usage_report(args.project_path)
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0

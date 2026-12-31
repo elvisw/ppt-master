@@ -74,16 +74,15 @@ Use `--narration-audio-dir audio` only when you intentionally want lower-level, 
 
 ## Dependency Checklist
 
-Most tools use the standard library. Install extra dependencies only when needed:
+Verify the active interpreter before generating (`pip install -r requirements.txt` to install):
 
 ```bash
-pip install -r requirements.txt
+uvx ppt-master preflight --profile quick  # or --all
 ```
 
-Important optional packages:
-- `python-pptx` for PPTX export
-- `edge-tts` for the default `notes_to_audio.py` backend; its transitive `aiohttp` dependency also serves OpenAI Realtime narration (see [`narration.md`](./narration.md#openai-realtime-narration))
-- `Pillow` for image utilities
-- `numpy` for watermark removal
-- `PyMuPDF` for PDF conversion (AGPL-3.0; only needed for PDF sources, see conversion.md)
-- `google-genai` for Gemini image generation
+For [visual PDFs](./project.md#inspect-one-off-visual-references), add
+`--require pdf-reference`. Use PyMuPDF for full analysis or `pdfinfo` and
+`pdftoppm` for raster analysis. Content PDFs (`--source`) require PyMuPDF.
+
+- **Core (Quick / Guided)**: `python-pptx`, `XlsxWriter`, `lxml`, `skia-pathops`, `uharfbuzz`, `Pillow`, `numpy`
+- **Optional per task**: `flask` (browser preview/Confirm UI), `requests`/`beautifulsoup4`/`curl_cffi` (web), `PyMuPDF` (AGPL-3.0: PDF conversion, `--pdf` check, fallback preview without `pdftoppm`, see [`conversion.md`](./conversion.md)), Office/HTML/EPUB/Excel converters, `google-genai` (Gemini), `edge-tts` (narration; its `aiohttp` also serves OpenAI Realtime, see [`narration.md`](./narration.md#openai-realtime-narration))

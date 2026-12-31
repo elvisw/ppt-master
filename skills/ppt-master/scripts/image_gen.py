@@ -553,6 +553,7 @@ STRUCTURAL_IMAGE_TYPES = {
 LEGACY_IMAGE_TYPES = {"background", "hero", "portrait", "typography"}
 EARLY_LEGACY_IMAGE_TYPES = {"illustration", "photography"}
 SHEET_TYPE_SPELLINGS = {"illustration sheet", "sheet"}
+_SLICE_GRID_FORMAT = "ROWSxCOLS (2x3 = 2 rows x 3 columns)"
 VALID_IMAGE_TYPES = (
     STRUCTURAL_IMAGE_TYPES
     | LEGACY_IMAGE_TYPES
@@ -820,7 +821,7 @@ def load_manifest(path: str) -> dict:
             )
             if grid_match is None:
                 raise ValueError(
-                    f"{prefix} field 'slice_grid' must use positive RxC notation"
+                    f"{prefix} field 'slice_grid' must use positive {_SLICE_GRID_FORMAT}"
                 )
             slice_names = item["slice_names"]
             if not isinstance(slice_names, str) or not slice_names.strip():
@@ -836,7 +837,7 @@ def load_manifest(path: str) -> dict:
             if len(names) != rows * cols:
                 raise ValueError(
                     f"{prefix} field 'slice_names' has {len(names)} names but "
-                    f"slice_grid {rows}x{cols} requires {rows * cols}"
+                    f"slice_grid {rows}x{cols} requires {rows * cols} ({rows} rows x {cols} columns)"
                 )
             normalized_outputs: set[str] = set()
             for name in names:
@@ -1023,11 +1024,48 @@ def _completion_note(saved_path: str, aspect_ratio: str) -> str:
     return f"  {width}x{height} (requested {aspect_ratio})"
 
 
+def _record_generated_provenance(
+    output_path: object,
+    *,
+    backend_name: str,
+    model: str | None = None,
+    aspect_ratio: str | None = None,
+    background: str | None = None,
+    reference_image: str | None = None,
+) -> None:
+    """Record a project-local AI image in ``images/image_sources.json``."""
+    if not isinstance(output_path, (str, os.PathLike)):
+        return
+    from svg_quality.image_references import record_project_image_sources
+
+    resolved = Path(output_path)
+    if not resolved.is_file():
+        return
+    clean_backend = (backend_name or "ai").strip() or "ai"
+    entry: dict[str, object] = {
+        "filename": resolved.name,
+        "provider": f"ai:{clean_backend}",
+        "generated_by": "image_gen.py",
+        "backend": clean_backend,
+        "attribution_required": False,
+    }
+    if model:
+        entry["model"] = str(model)
+    if aspect_ratio:
+        entry["aspect_ratio"] = str(aspect_ratio)
+    if background:
+        entry["background"] = str(background)
+    if reference_image:
+        entry["reference_image"] = Path(str(reference_image)).name
+    record_project_image_sources(resolved.parent, [entry])
+
+
 def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
                   initial_concurrency: int,
                   image_size: str,
                   output_dir: str,
-                  model: str | None) -> tuple[int, int, int]:
+                  model: str | None,
+                  backend_name: str | None = None) -> tuple[int, int, int]:
     """Run Pending/Failed items through the backend with adaptive concurrency.
 
     Strategy:
@@ -1176,10 +1214,24 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
             return idx, None, exc
         # Persist success in the worker: an interrupt in the main thread still
         # waits for in-flight requests, and their paid results must not be lost.
+        effective_backend = (
+            backend_name
+            or getattr(backend_module, "BACKEND_NAME", None)
+            or getattr(backend_module, "__name__", "").rsplit(".", 1)[-1]
+            or "ai"
+        )
         with state_lock:
             item["status"] = STATUS_GENERATED
             item.pop("last_error", None)
             save_manifest(manifest_path, manifest)
+            _record_generated_provenance(
+                Path(saved_path),
+                backend_name=str(effective_backend),
+                model=item.get("model", model),
+                aspect_ratio=item.get("aspect_ratio"),
+                background=item.get("background"),
+                reference_image=item.get("reference_image"),
+            )
         return idx, saved_path, None
 
     defer_rate_limits(True)
@@ -1453,7 +1505,7 @@ def render_manifest_md(manifest: dict) -> str:
             ("Reference image", "reference_image"),
             ("GIF frames", "gif_frames"),
             ("GIF frame ms", "gif_frame_ms"),
-            ("Slice grid", "slice_grid"),
+            ("Slice grid (ROWSxCOLS)", "slice_grid"),
             ("Slice names", "slice_names"),
             ("Status", "status"),
         ):
@@ -1545,6 +1597,7 @@ def main() -> None:
         help=(
             f"Path to image_prompts.json. Each item needs {', '.join(REQUIRED_ITEM_FIELDS)}. "
             f'Start new items with "status": "{STATUS_PENDING}". Include page_role and text_policy. '
+            f"For sheets, pair slice_grid in {_SLICE_GRID_FORMAT} with row-major slice_names. "
             "Runs Pending/Failed items in parallel and records each result."
         ),
     )
@@ -1739,6 +1792,7 @@ def main() -> None:
                 image_size=image_size,
                 output_dir=str(manifest_output_dir),
                 model=args.model,
+                backend_name=backend_name,
             )
         except KeyboardInterrupt:
             print("\n\nInterrupted by user. Partial progress preserved in manifest.")
@@ -1802,7 +1856,16 @@ def main() -> None:
         gen_kwargs["background"] = args.background
 
     try:
-        backend.generate(**gen_kwargs)
+        saved_path = backend.generate(**gen_kwargs)
+        if isinstance(saved_path, (str, os.PathLike)):
+            _record_generated_provenance(
+                saved_path,
+                backend_name=backend_name,
+                model=args.model,
+                aspect_ratio=str(gen_kwargs["aspect_ratio"]),
+                background=str(gen_kwargs["background"]) if gen_kwargs.get("background") else None,
+                reference_image=str(gen_kwargs["reference_image"]) if gen_kwargs.get("reference_image") else None,
+            )
     except KeyboardInterrupt:
         print("\n\nInterrupted by user.")
         sys.exit(130)

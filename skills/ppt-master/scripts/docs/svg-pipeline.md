@@ -136,8 +136,10 @@ Place an empty group in `svg_output/` at the intended paint order.
 In both Generate modes, flat decks default to
 [hand-written native SVG](../../references/executor-base.md) in `svg_output/`.
 The optional Python helper `svg_slide.py` writes the same
-editable format. Run [`uvx ppt-master svg-slide describe`](../svg_slide.py)
-for its API and keep any page-specific scripts in `<project>/scripts/`.
+editable format for triggered pages (recalled studies, shaped photos, scripted
+connectors). Run [`uvx ppt-master svg-slide describe`](../svg_slide.py) (or
+`describe text`, `describe photo`, `describe study`) for its API and keep any
+page-specific scripts in `<project>/scripts/`.
 
 - `Grid` and `Rect` compute 12-column layouts, weighted splits, insets, grids, and canvas-edge bleeds (`rect.bleed(grid.page, ("top", "right", "bottom"))` / `s.canvas`) without hand-computed XML coordinates or painted surfaces.
 - `Slide` manages root `<svg>`, solid/gradient/pattern `background(fill)` fills (`p:bg`), `bg_photo`, directional 7-stop translucent `scrim` (default `max_opacity=0.80`), gradients, shadows, `picture_fill(image, fit=...)`, `preset_layout(...)`, inline `diagram` (`diagram_fragment_svg.py` with automatic `<defs>` lifting), `formula` (direct OMML compilation, optional `href=`), and inline stubs for `chart`, `table`, `mermaid`, and `component(..., params=...)` (native objects accept optional `href=`).
@@ -207,20 +209,28 @@ uvx ppt-master composition-recall --job compare --items 2 --catalog "catalog.jso
   `--no-local` bypasses both libraries. `--catalog` selects one catalog, preferring explicit paths and existing
   working-directory files over library names. Pass the returned `catalog` unchanged to `s.study`.
 - Reserve copy space with `--reserve X Y W H` in frame fractions, e.g. `--reserve .34 .70 .32 .22`.
-  Matching item counts come first. Overlapping media lower the rank. Check backgrounds, masks and contrast.
+  Matching item counts and photo counts come first. Overlapping media or data regions lower the rank (testing actual clip contours when a clipped picture's box overlaps `--reserve`); on pure-text studies with no media/data regions, overlapping text grids incur a softer penalty so open copy zones win. Check backgrounds, masks and contrast.
 - Pass positive width/height ratios in input order, e.g. `--aspects 16:9,.75 4/3 --aspects .8`. Spaces, commas and repeated flags can be mixed. The query matches the input count. Within comparable matches it prefers the highest minimum `box_retained`. Each value is the fraction of an original that would fit its rectangle before silhouette clipping. A fractional `--frame` scales the study canvas. Check subjects and reading order visually. For interchangeable peers only, `--reorder` may swap slots to improve the worst crop.
 - Each `references[].layout` summarizes principal picture count, proportions, arrangement and the busiest text zones. Use a match directly below. For object-order diagnostics, `composition_recall.py --catalog "catalog.json" --page 4 --frame 0 0 1280 720` returns boxes, projected clips and picture options. New catalogs store a rounded custom contour as `roundRectAxes` only when expanding its coordinates reproduces every original command. `catalog_clips` also reads the original command lists and presets.
 - `--frame` sets the coordinate system for the result. For job suggestions the default `--gap` is 16 in slide units and zero for a frame within the unit square (`--frame 0 0 1 1`). Explicit gaps use the frame units. `--reserve` always uses fractions.
 
 ### Composition study lookup
 
-Use `--job` for a ranked shortlist. Within an exact tie on content, clearance, treatment and picture fit,
-the first page keeps its place and subsequent choices favor different groups. An equally ranked variant
-can still fill a remaining spot. All variants remain available for specific counts, proportions and treatments.
+Use `--job` for a ranked shortlist of up to 3 studies. Within each `(photo-availability, reserve-clearance)` tier,
+each `study_group` submits its single best-fitting variant so distinct groups compete for the top 3 (breaking exact
+ties in favor of built-in `studio` studies and preserving distinct studio families); same-group or severely cropped
+variants backfill only when fewer than 3 distinct groups qualify in that tier. Positive `--images` ranks by actual
+bindable `photo_inputs` (never letting 0-photo text slides outrank photo studies), and picture-style `--technique`
+filters prefer studies whose `picture_treatments` actually bind to pictures even when `--images` is omitted.
 
 The [method index](../../templates/compositions/methods.json) applies to the bundled business and creative
 catalogs. A method describes what readers should see, a group describes one arrangement, and a variant
-preserves a specific set of regions. Browse one example per method, then one per group, then every member.
+preserves a specific set of regions. Groups marked `"featured": true` (125 curated visual, chart, and table
+groups alongside all 58 `studio` studies) form the default `--job` recall pool so pure-text box grids stay out
+of default recommendations. Pass `--all` with `--job` to include non-featured long-tail text/grid studies;
+`--methods`, `--list`, `--method`, `--group`, `--page`, local/custom `--catalog` files, and direct `s.study()`
+handles always retain full access to all 753 indexed studies. Browse one example per method, then one per group,
+then every member.
 
 ```bash
 uvx ppt-master composition-recall --methods
@@ -260,15 +270,15 @@ Use the returned catalog and page together. A study number identifies a geometry
 
 ```bash
 uvx ppt-master composition-recall --list --catalog studio.regions.json
-uvx ppt-master composition-recall --list --sample 3 --role section --images 1 --preview divider_picks.png
-uvx ppt-master composition-recall --list --sample 3 --role toc --preview toc_picks.png
-uvx ppt-master composition-recall --job overview --items 1 --role cover --aspects 16:9 --sample 3 --preview windows.png
+uvx ppt-master composition-recall --role cover --role section --sample 6 --images 1 --tone restrained --preview divider_picks.png
+uvx ppt-master composition-recall --role toc --sample 3 --preview toc_picks.png
+uvx ppt-master composition-recall --job overview --items 1 --role cover --tone restrained --aspects 16:9 --sample 3 --preview windows.png
 uvx ppt-master composition-recall --catalog studio.regions.json --page 413 --frame 0 0 1280 720 --preview arc.svg
 uvx ppt-master photo-layout-demo --layout study --catalog studio.regions.json --page 380 --auto-slots --text 2 64 "Dusk" coast.jpg
 ```
 
-- `--role cover|toc|section|content|ending` (matching `data-pptx-page-role`; breathing/quote pause slides draw from `section` or `ending`) filters `--list` and `--job` queries by each study's natural structural role (`roles`). `--sample [N]` (default `3`, optional `--seed` for tests; without `--method`) draws up to `N` sculpted silhouettes from shipped `studio` studies plus curated `creative`/`business` gems (`C003`, `C007`, `C016`, `C030`, `C044`, `C053`, `C099`, `B485`) across distinct contour buckets (`lattice`, `organic-aperture`, `arch-capsule`, `sweeping-curve`, `geometric-slanted`) while holding `folded-ribbon` panels out of the default surprise pool (returning fewer than `N` if exhausted rather than padding). On `--list`, `--images` requires `--sample`; unfiltered `--list --role` previews cap at 18 curated-first tiles with a stderr note. For single-photo draws outside `--role content`, `--sample` surfaces both an unbroken single-window opening and multi-window apertures when available at the best clearance tier. With `--job`, it appends a disjoint `sampled` list honoring `--role`, `--aspects`, `--reserve`, `--technique` and `--exclude` (also supported on `--list` / `--list --method`; equivalent handles like `C34`, `C034`, `creative:34` normalize together). Pass `--exclude` only when you want fresh variation rather than reusing one contour for series continuity.
-- Shortlisted and sampled studies include a compact objective `framing` summary (`windows`, `span_ar`, `slot_ar`, `coverage`, `center` [`"open"`/`"gap"`], and `pan_axis` when a single aspect is supplied) plus descriptive `contour` tags (printed on `--preview` tiles), `roles`, `flexible: true` on vetted `1..W` multi-window studies, and `caution` notes on folded/warped ribbon studies (`studio:307`, `165`, `397`, `159`, `331`, `337`). `--reserve` tests actual clip-contour intersection when a clipped picture's bounding box overlaps the reserved copy zone.
+- `--role cover|toc|section|content|ending` (repeatable, matching `data-pptx-page-role`; breathing/quote pause slides draw from `section` or `ending`) filters `--list`, `--sample`, and `--job` queries by each study's natural structural role (`roles`). Optional `--tone restrained|expressive` narrows silhouettes by visual register (`restrained` architectural/geometric contours for formal/executive topics vs `expressive` organic/sculpted shapes for cultural/creative decks) across `--sample`, `--list`, and `--job` (including formal `references`, where `restrained` filters out `expressive` silhouettes while keeping neutral data layouts). `--sample [N]` (default `3`, optional `--seed` for tests; auto-infers `--list` when no other mode is given; accepts `--images`, `--aspects`, `--reorder`, `--reserve`, `--technique`, `--frame`, and `--exclude`) draws up to `N` sculpted silhouettes from shipped `studio` studies plus curated `creative`/`business` gems (`C003`, `C007`, `C014`, `C016`, `C022`, `C030`, `C044`, `C053`, `C063`, `C099`, `B201`, `B450`, `B485`, `B506`, `B527`) across distinct contour buckets (`lattice`, `organic-aperture`, `arch-capsule`, `sweeping-curve`, `geometric-slanted`) while holding `folded-ribbon` panels out of the default surprise pool (returning fewer than `N` if exhausted rather than padding). Vetted `flexible` multi-window studies compete in tier 1 on single-photo draws via continuous panorama binding, bucket fill weights candidates directly rather than pinning small buckets, and presentation order shuffles within equal rank tiers so no single silhouette pins slot 1. Without `--tone`, `cover`/`section`/`ending` draws of `N >= 2` automatically surface both a `restrained` and an `expressive` silhouette when available at the best clearance tier. Unfiltered `--list --role` previews cap at 18 curated-first tiles with a stderr note. For single-photo draws outside content-only mode, `--sample` surfaces both an unbroken single-window opening and multi-window apertures when available at the best clearance tier. With `--job`, it appends a disjoint `sampled` list honoring `--role`, `--tone`, `--aspects`, `--reserve`, `--technique` and `--exclude` (also supported on `--list` / `--list --method`; equivalent handles like `C34`, `C034`, `creative:34` normalize together). Pass `--exclude` only when you want fresh variation rather than reusing one contour for series continuity.
+- Shortlisted and sampled studies include a compact objective `framing` summary (`windows`, `span_ar`, `slot_ar`, `coverage`, `center` [`"open"`/`"gap"`], and `pan_axis` when a single aspect is supplied) plus descriptive `contour` tags (printed on `--preview` tiles), `tone` (`"restrained"` or `"expressive"`), `roles`, `flexible: true` on vetted `1..W` multi-window studies, and `caution` notes on folded/warped ribbon studies (`studio:307`, `165`, `397`, `159`, `331`, `337`). `--reserve` tests actual clip-contour intersection when a clipped picture's bounding box overlaps the reserved copy zone.
 - `--preview` writes the selected geometry in result order to a new SVG or PNG. PNG uses rsvg-convert or CairoSVG. Color bars mark copy positions. Rebuild lettering, props, foreground cutouts, masks and motion for the new content.
 - Optional `family` groups related compositions. The `cue` describes what to notice. Use these as design references only. `images` counts embedded image objects, `picture_windows` counts main windows and `photo_inputs` counts files to supply.
 - Curated `picture_slots` list the main picture numbers in input order, including important edge fragments. Other studies use estimated windows in reading order. `study.slots` still addresses all regions in object order.
@@ -1500,8 +1510,11 @@ Behavior:
     Rerun `--draft` if the recorded `svg_fingerprint` has changed.
   - Publication requires a matching `pptx_sha256` in `validation/preview/delivery_receipt.json`,
     status `passed` or `passed-with-advisories`, and zero blockers. It promotes the
-    verified PPTX bytes and records the final `output.path` and `backup_path` in
-    `validation/<stem>.report.json`. The report retains the original paths and
+    verified PPTX bytes, records the final `output.path` and `backup_path` in
+    `validation/<stem>.report.json`, and then cleans up the consumed staging files
+    (`draft.pptx`, `draft.pdf`, `draft.odp`, `draft.report.json`, `draft_meta.json`,
+    `png/`, `chartex_svg/`) while retaining `contact_sheet.png` and
+    `delivery_receipt.json`. The report retains the original paths and
     digests in `draft_source`. Timestamp collisions advance to the next free second.
     Pass `--also-pdf` only for a requested PDF with a matching `pdf_sha256` in the receipt.
   - Passing `--native-charts-and-tables` on a deck whose SVGs declare zero native chart/table markers is a safe no-op after preflight: export succeeds cleanly and omits the `_native_charts_tables` filename tag.
@@ -1629,7 +1642,7 @@ Checker and exporter behavior behind [`pptx-structure-interface.md`](../../refer
 
 **Placeholder identity**: export writes the semantic type on both the Layout and Slide carrier (except `obj`, already the OOXML default). Date, footer, and slide-number placeholders enable the matching Layout `p:hf` flags; a date placeholder also gets a `datetimeFigureOut` field in the Layout while the Slide keeps its authored date text. An omitted `p:ph@idx` has effective value `0`, so an omitted-index title reserves `0`; every other indexed placeholder on that Layout uses a unique OOXML UInt32 index. An imported title with an explicit index keeps that exact index.
 
-**Text carriers**: a multiline text placeholder stays one native text frame under default export and `--reflow-text`; `--no-merge` cannot supply several line shapes as one placeholder. A whitespace-only marked carrier materializes one invisible U+200B run so it still becomes a native text shape. On a materialized mirror, an imported text carrier may keep the source shape's positive `data-pptx-frame="x y width height"`; that frame owns the Slide carrier `a:xfrm` and the converter reconstructs text-body insets from the visible anchor/baseline instead of shrinking to glyph bounds, while `data-pptx-bounds` remains the reusable Layout default.
+**Text carriers** — Standard and fidelity Slide text inherits the Layout’s `data-pptx-bounds` unless rotated, reflected or explicitly framed. A positive `data-pptx-frame="x y width height"` owns the Slide `a:xfrm`, including on imported mirror carriers. Insets preserve the SVG anchor and baseline. Default export and `--reflow-text` keep multiline placeholders in one frame. Multiple `--no-merge` line shapes cannot share a placeholder. Whitespace-only carriers retain one invisible U+200B run.
 
 **Visibility attributes**: `data-pptx-show-master-shapes` writes the Layout's `p:sldLayout@showMasterSp` and must repeat the same value on every SVG sharing that Layout key; `data-pptx-show-inherited-shapes` writes this Slide's `p:sld@showMasterSp`. Both accept only exact lowercase `true` / `false`; omission means `true`.
 
@@ -1929,7 +1942,9 @@ Footer and page-number markers or footer, source and footnote IDs identify
 
 `warning_summary` groups introduced warnings by `rule` and `repair_kind`.
 Each group reports `count` (including repeats), `sample` (first message) and
-`files` (unique SVG basenames, `project/filename` under `--all`). Counts sum to
+`files` (unique SVG basenames, `project/filename` under `--all`);
+`backdrop_contrast` groups also carry `advisory: true` and `page_count` while
+aggregating shared backdrop and foreground style advisories. Counts sum to
 `warning_count`. Project-level warnings add no files (`files: []` for
 project-only groups).
 
