@@ -35,6 +35,11 @@ ALLOWED_FILES = {
     ".github/workflows/auto-tag.yml",
     ".github/workflows/check-cli-sync.yml",
     ".opencode/command/sync-upstream.md",
+    # Reviewed documents exempt from the deterministic python -> uvx rewrite
+    # by check_uvx_repository.EXPLICIT_ALLOWLIST.  Keep this gate aligned with
+    # that allowlist so the sync candidate gate and the renderer agree.
+    "docs/rules/code-style.md",
+    "docs/windows-installation.md",
 }
 
 ALLOWED_DIRS = {
