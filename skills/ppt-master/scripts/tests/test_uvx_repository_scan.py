@@ -108,6 +108,28 @@ class RepositoryUvxScanTests(unittest.TestCase):
 
             self.assertEqual(self.module.scan_repository(repo), [])
 
+    def test_migration_gate_allows_every_python_allowlisted_path(self) -> None:
+        migration_path = ROOT / "skills" / "ppt-master" / "scripts" / "check_uvx_migration.py"
+        spec = importlib.util.spec_from_file_location(
+            "check_uvx_migration_under_test", migration_path
+        )
+        if spec is None or spec.loader is None:
+            raise AssertionError("unable to load check_uvx_migration.py")
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        for relative, rules in self.module.EXPLICIT_ALLOWLIST.items():
+            if "python-script" not in rules:
+                continue
+            covered = relative in migration.ALLOWED_FILES or any(
+                relative == directory or relative.startswith(directory)
+                for directory in migration.ALLOWED_DIRS
+            )
+            with self.subTest(relative=relative):
+                self.assertTrue(
+                    covered,
+                    f"{relative} is python-script allowlisted by the scanner but not by the migration gate",
+                )
+
     def test_allowlist_is_scoped_to_the_exact_rule(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             repo = self._new_repo(Path(temporary))

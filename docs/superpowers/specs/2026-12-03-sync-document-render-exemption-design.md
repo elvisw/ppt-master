@@ -107,3 +107,4 @@ reviewed resolution，候选合并后按 Step 4c 渲染即可通过，不会死�
 - 2026-12-03：用户批准推进暂缓项；先抽离渲染器（`render_document` 纯函数），再落地谓词 B；abort 预检随后在同一维护 PR 补充。
 - 2026-12-03：同一维护 PR 补充合并前只读预检（§6），覆盖类 A 无法移除映射、diverged `.md` 无 overlay 两类残余死锁。
 - 2026-12-06：运行 `47714905767` 暴露 abort 预检对 diverged `.md` 的误报（`docs/faq.md`、`docs/zh/faq.md`）；确认 diverged 路径不需要 abort（reviewed resolution 本就允许），移除该检测项并补充回归测试。
+- 2027-01-01：同步 `docs/windows-installation.md` 时发现 `check_uvx_migration.py` 漏掉扫描器 allowlist 的 `docs/windows-installation.md` / `docs/rules/code-style.md`，导致候选门禁拒绝渲染器合法保留的 `python skills/...`（运行 `52860223108`、`52996743356`）；把这两个路径补进迁移门禁的 `ALLOWED_FILES` 并加了对齐回归测试。

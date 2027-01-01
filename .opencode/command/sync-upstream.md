@@ -752,7 +752,8 @@ python3 skills/ppt-master/scripts/auto_fix_uvx.py
 
 - 已注册命令（`cli.py` 的 `COMMANDS` 中有映射）：`python` / `python3` / `python3.12` / `python.exe` / `uv run [flags]` + 脚本路径 → `uvx ppt-master <command>`；
 - 未注册脚本：`python...` 调用 → `uv run <原脚本路径>`；本来就是 `uv run ...` 的保持逐字不变；
-- `check_uvx_repository.EXPLICIT_ALLOWLIST` 中的路径/规则不参与改写（如 `.opencode/command/sync-upstream.md`、`docs/zh/upstream-sync.md`、`docs/rules/code-style.md`）；
+- `check_uvx_repository.EXPLICIT_ALLOWLIST` 中的路径/规则不参与改写（如 `.opencode/command/sync-upstream.md`、`docs/zh/upstream-sync.md`、`docs/rules/code-style.md`、`docs/windows-installation.md`）；
+  `check_uvx_migration.py` 的 `ALLOWED_FILES` 必须与这份 allowlist 对齐（同一批文件不要求 `python` → `uvx` 改写），否则候选门禁会拒绝渲染器合法保留的文档；
 - 扫描范围：tracked 文档（`git ls-files`）+ `projects/**/*.md`。
 
 **重要**：谓词 B 只接受渲染器的输出；其他改写方式会让 boundary 按 fail-closed 拒绝。渲染器报错（命令名不安全、文件非 UTF-8 等）时停止并报告维护流，不要绕过。
