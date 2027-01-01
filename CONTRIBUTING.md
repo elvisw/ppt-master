@@ -25,9 +25,12 @@ Thank you for your interest in contributing! This guide will help you get starte
 git clone https://github.com/hugohe3/ppt-master.git
 cd ppt-master
 pip install -r requirements.txt
+uvx ppt-master font-assets install
 ```
 
 > **Fork note**: this fork publishes the tool on PyPI — `uvx ppt-master <command>` runs it with no clone and no `pip install`. The upstream setup above remains fully supported.
+
+The last step is recommended for previewing and editing with the same fonts used in exported decks. It installs fonts for your user account. See [Getting Started](./docs/getting-started.md) for removal and skill-only setup.
 
 ## Before You Open a PR
 
