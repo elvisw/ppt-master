@@ -1,6 +1,6 @@
 [project]
 name = "ppt-master"
-version = "0.1.188"
+version = "0.1.189"
 description = "AI-driven multi-format SVG content generation system"
 readme = "PYPI_README.md"
 license = { text = "MIT" }
@@ -46,6 +46,9 @@ dependencies = [
     "pyyaml>=6.0",
     # Font shaping
     "uharfbuzz>=0.50.0",
+    # OFL font subsetting and static instances
+    "fonttools>=4.66.0; python_version >= \"3.11\"",
+    "fonttools>=4.61.1,<4.66; python_version < \"3.11\"",
 ]
 
 [project.urls]
