@@ -49,15 +49,21 @@ def _has_rtl(text: str) -> bool:
     )
 
 
-def _rtl_normalized(text: str, *, extracted: bool = False) -> str:
+def _rtl_normalized(text: str, *, extracted: bool = False, cairo_lam_alef: bool = False) -> str:
     """Account for Cairo's visual lam-alef, shadda and tanwin mappings."""
-    text = unicodedata.normalize("NFKC", text)
+    text = unicodedata.normalize("NFKC", text).replace("\u0640", "")
     if extracted:
         # A duplicated Arabic consonant straddles the shadda. Never collapse
         # ordinary doubled letters, or change the authored spelling.
         text = re.sub(r"([ء-غف-ي])\u0651\1", r"\1", text)
         text = re.sub(r"(?<!\w)ا([ء-غف-ي]+)\u064b(?!\w)", r"\1ا", text)
-    return re.sub(r"ل[اأإآ]|[اأإآ]ل", "لا", _normalized(text).replace("\u0640", ""))
+    if cairo_lam_alef:
+        # LibreOffice/Cairo exports mandatory Arabic lam-alef ligatures
+        # (ل + ا/أ/إ/آ) in visual order ([اأإآ]ل). Rewrite only intra-word
+        # authored lam-alef pairs before _normalized() strips word spaces so
+        # definite-article ال and cross-word "...ل ا..." never collide.
+        text = re.sub(r"ل[\u064b-\u065f\u0670]*([اأإآ])", r"\1ل", text)
+    return _normalized(text)
 
 
 def _positioned_rtl_words(words: list[tuple], page) -> list[tuple]:
@@ -127,6 +133,8 @@ def _rtl_run_present(
         starts = range(len(indices))
 
     expected = _rtl_normalized(text)
+    expected_forms = {expected, _rtl_normalized(text, cairo_lam_alef=True)}
+    max_expected_len = max(len(form) for form in expected_forms)
     numbers = re.findall(r"\d+", unicodedata.normalize("NFKC", text))
     for start in starts:
         fragments = []
@@ -140,15 +148,15 @@ def _rtl_run_present(
                 break
             corrected = _rtl_normalized(candidate, extracted=True)
             if actual == numbers and (
-                corrected == expected
-                or _rtl_normalized(candidate) == expected
+                corrected in expected_forms
+                or _rtl_normalized(candidate) in expected_forms
                 # Visual-order words may run left to right in the PDF. Never
                 # reverse the numeric evidence used to qualify this span.
-                or _rtl_normalized(" ".join(reversed(fragments)), extracted=True) == expected
+                or _rtl_normalized(" ".join(reversed(fragments)), extracted=True) in expected_forms
             ):
                 consumed.update(indices[start:end + 1])
                 return True
-            if len(corrected) >= len(expected):
+            if len(corrected) >= max_expected_len:
                 break
     return False
 
