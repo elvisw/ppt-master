@@ -1390,6 +1390,31 @@ class DeliveryTests(unittest.TestCase):
         words_dropped = words_ok[:5]
         self.assertEqual(_missing_text(slide, words_dropped), ["870 طناً سنوياً"])
 
+    def test_rtl_pdf_lam_alef_preserves_definite_article_and_word_boundaries(self) -> None:
+        from xml.etree import ElementTree as ET
+        from pptx_delivery.pdf import _missing_text
+
+        for expected, cairo_rendered in (
+            ("الإمارات والأردن والاكتفاء وآلاف للأجيال شمالا", "اإلمارات واألردن واالكتفاء وآالف لألجيال شماال"),
+            ("القسم الأول القهوة والضيافة", "القسم األول القهوة والضيافة"),
+            ("الهيل الأخضر والدلال الثلاث", "الهيل األخضر والدالل الثالث"),
+        ):
+            with self.subTest(expected=expected):
+                slide = ET.fromstring(
+                    f'<p:sld {_XMLNS}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r>'
+                    f'<a:t>{expected}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'
+                )
+                for rendered in (expected, cairo_rendered):
+                    words = [(10, 10, 40, 22, w, 0, 0, i) for i, w in enumerate(rendered.split())]
+                    self.assertEqual(_missing_text(slide, words), [])
+
+        # Definite-article ال must not falsely match an unrelated لا typo.
+        slide = ET.fromstring(
+            f'<p:sld {_XMLNS}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r>'
+            f'<a:t>القهوة</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'
+        )
+        self.assertEqual(_missing_text(slide, [(10, 10, 40, 22, "لاقوة", 0, 0, 0)]), ["القهوة"])
+
     def test_rtl_pdf_requires_complete_ordered_numbers_and_doubled_letters(self) -> None:
         from xml.etree import ElementTree as ET
         from pptx_delivery.pdf import _missing_text
