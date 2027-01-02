@@ -270,16 +270,18 @@ Use the returned catalog and page together. A study number identifies a geometry
 
 ```bash
 uvx ppt-master composition-recall --list --catalog studio.regions.json
-uvx ppt-master composition-recall --role cover --role section --sample 6 --images 1 --tone restrained --preview divider_picks.png
-uvx ppt-master composition-recall --role toc --sample 3 --preview toc_picks.png
-uvx ppt-master composition-recall --job overview --items 1 --role cover --tone restrained --aspects 16:9 --sample 3 --preview windows.png
+uvx ppt-master composition-recall --role cover --sample --images 1 --preview "<project_path>/analysis/recall_cover.png"
+uvx ppt-master composition-recall --role section --sample --images 1 --preview "<project_path>/analysis/recall_section.png"
+uvx ppt-master composition-recall --role toc --sample --preview "<project_path>/analysis/recall_toc.png"
+uvx ppt-master composition-recall --role content --sample --job compare --items 2 --images 2 --aspects 16:9 4:3 --preview "<project_path>/analysis/recall_content.png"
 uvx ppt-master composition-recall --catalog studio.regions.json --page 413 --frame 0 0 1280 720 --preview arc.svg
 uvx ppt-master photo-layout-demo --layout study --catalog studio.regions.json --page 380 --auto-slots --text 2 64 "Dusk" coast.jpg
 ```
 
-- `--role cover|toc|section|content|ending` (repeatable, matching `data-pptx-page-role`; breathing/quote pause slides draw from `section` or `ending`) filters `--list`, `--sample`, and `--job` queries by each study's natural structural role (`roles`). Optional `--tone restrained|expressive` narrows silhouettes by visual register (`restrained` architectural/geometric contours for formal/executive topics vs `expressive` organic/sculpted shapes for cultural/creative decks) across `--sample`, `--list`, and `--job` (including formal `references`, where `restrained` filters out `expressive` silhouettes while keeping neutral data layouts). `--sample [N]` (default `9` for a standalone sample, or `max(1, 9 - reference_count)` with `--job`, optional `--seed` for tests; auto-infers `--list` when no other mode is given; accepts `--images`, `--aspects`, `--reorder`, `--reserve`, `--technique`, `--frame`, and `--exclude`) draws up to `N` sculpted silhouettes from shipped `studio` studies plus curated `creative`/`business` gems (`C003`, `C007`, `C014`, `C016`, `C022`, `C030`, `C044`, `C053`, `C063`, `C099`, `B201`, `B450`, `B485`, `B506`, `B527`) across distinct contour buckets (`lattice`, `organic-aperture`, `arch-capsule`, `sweeping-curve`, `geometric-slanted`) while holding `folded-ribbon` panels out of the default surprise pool (returning fewer than `N` if exhausted rather than padding). Vetted `flexible` multi-window studies compete in tier 1 on single-photo draws via continuous panorama binding, bucket fill weights candidates directly rather than pinning small buckets, and presentation order shuffles within equal rank tiers so no single silhouette pins slot 1. Without `--tone`, `cover`/`section`/`ending` draws of `N >= 2` automatically surface both a `restrained` and an `expressive` silhouette when available at the best clearance tier. Unfiltered `--list --role` previews cap at 18 curated-first tiles with a stderr note. For single-photo draws outside content-only mode, `--sample` surfaces both an unbroken single-window opening and multi-window apertures when available at the best clearance tier. With `--job`, it appends a disjoint `sampled` list honoring `--role`, `--tone`, `--aspects`, `--reserve`, `--technique` and `--exclude` (also supported on `--list` / `--list --method`; equivalent handles like `C34`, `C034`, `creative:34` normalize together). Pass `--exclude` only when you want fresh variation rather than reusing one contour for series continuity.
+- `--role cover|toc|section|content|ending` (repeatable, matching `data-pptx-page-role`; breathing/quote pause slides draw from `section` or `ending`) filters `--list`, `--sample`, and `--job` queries by each study's natural structural role (`roles`). Optional `--tone restrained|expressive` narrows silhouettes by visual register (`restrained` architectural/geometric contours for formal/executive topics vs `expressive` organic/sculpted shapes for cultural/creative decks) across `--sample`, `--list`, and `--job` (including formal `references`, where `restrained` filters out `expressive` silhouettes while keeping neutral data layouts). `--sample [N]` (default `9` for a standalone sample, or `max(1, 9 - reference_count)` with `--job`, optional `--seed` for tests; auto-infers `--list` when no other mode is given; accepts `--images`, `--aspects`, `--reorder`, `--reserve`, `--technique`, `--frame`, and `--exclude`) draws up to `N` sculpted silhouettes from shipped `studio` studies plus curated `creative`/`business` gems (`C003`, `C007`, `C014`, `C016`, `C022`, `C030`, `C044`, `C053`, `C063`, `C099`, `B201`, `B450`, `B485`, `B506`, `B527`) across distinct contour buckets (`lattice`, `organic-aperture`, `arch-capsule`, `sweeping-curve`, `geometric-slanted`) while holding `folded-ribbon` panels out of the default surprise pool (returning fewer than `N` if exhausted rather than padding). Vetted `flexible` multi-window studies compete in tier 1 on single-photo draws via continuous panorama binding, bucket fill weights candidates directly rather than pinning small buckets, and presentation order shuffles within equal rank tiers so no single silhouette pins slot 1. Without `--tone`, `cover`/`section`/`ending` draws of `N >= 2` automatically surface both a `restrained` and an `expressive` silhouette when available at the best clearance tier; draws of `N >= 3` on built-in catalogs also reserve up to `min(2, N // 2, (studio_pool - 1) // 2)` slots for `studio` studies at the best clearance tier so featured `creative`/`business` entries do not crowd them out without causing small-pool monotony. Unfiltered `--list --role` previews cap at 18 curated-first tiles with a stderr note. For single-photo draws outside content-only mode, `--sample` surfaces both an unbroken single-window opening and multi-window apertures when available at the best clearance tier. With `--job`, it appends a disjoint `sampled` list honoring `--role`, `--tone`, `--aspects`, `--reserve`, `--technique` and `--exclude` (also supported on `--list` / `--list --method`; equivalent handles like `C34`, `C034`, `creative:34` normalize together). Pass `--exclude` only when you want fresh variation rather than reusing one contour for series continuity.
 - Shortlisted and sampled studies include a compact objective `framing` summary (`windows`, `span_ar`, `slot_ar`, `coverage`, `center` [`"open"`/`"gap"`], and `pan_axis` when a single aspect is supplied) plus descriptive `contour` tags (printed on `--preview` tiles), `tone` (`"restrained"` or `"expressive"`), `roles`, `flexible: true` on vetted `1..W` multi-window studies, and `caution` notes on folded/warped ribbon studies (`studio:307`, `165`, `397`, `159`, `331`, `337`). `--reserve` tests actual clip-contour intersection when a clipped picture's bounding box overlaps the reserved copy zone.
-- `--preview` writes the selected geometry in result order to a new SVG or PNG. PNG uses rsvg-convert or CairoSVG. Color bars mark copy positions. Rebuild lettering, props, foreground cutouts, masks and motion for the new content.
+- `--preview` writes geometry in result order. Color bars mark copy positions. SVG writes directly. PNG tries `rsvg-convert` or CairoSVG first. If neither is available, Pillow draws the same wireframes at 2× and downsamples to 480 × 310 px per cell. If Pillow also fails, the original SVG goes to the sibling `.svg` path. Both fallbacks report on stderr and preserve stdout JSON. Existing files and symlinks are refused at either destination. A renderer rejecting the SVG still reports an error.
+- Rebuild lettering, props, foreground cutouts, masks and motion for the new content. See [`visual-intent.md`](../../references/visual-intent.md) §2 for selection.
 - Optional `family` groups related compositions. The `cue` describes what to notice. Use these as design references only. `images` counts embedded image objects, `picture_windows` counts main windows and `photo_inputs` counts files to supply.
 - Curated `picture_slots` list the main picture numbers in input order, including important edge fragments. Other studies use estimated windows in reading order. `study.slots` still addresses all regions in object order.
 - Optional `picture_sources` maps each selected window to a one-based input number. For instance, study 388 uses five files for a hero and five thumbnails. The first file appears twice with independent crops. Repeated sources retain their assignments under `--reorder`. The least retained area across each file's windows determines its `box_retained`.
@@ -349,6 +351,7 @@ targets = study.photos(["low.jpg", "high.jpg"], ids=["low", "high"], techniques=
 
 - `study.pictures` lists main windows and `study.texts` lists copy frames, each in reading order. Each slot retains its original `.key` and editable `.box`, e.g. `g.text_box(study.texts[0].box, title, size=32)`. `study.slots["picture-2"]` addresses any original window, including backgrounds and accents.
 - Supply `study.photo_inputs` files, or select specific original windows with `slots=[3, 1]`. For reordered peers use `slots=ref["binding"]["slots"]`. Use `group="views"` instead of `ids` for one playback unit. Both forms preserve picture stacking and return `(group, frame)` pairs in window order.
+- `study.photo("lake.jpg", group="lake", slot=2)` places one window and returns one `(group, frame)` pair. Omit `slot` for a single main window.
 - Before placement, assign a new frame to a slot’s `.box`. Clips follow the new frame. `study.photos` applies only the requested `techniques` from unambiguous picture links, including picture fills. Older catalogs without links still supply geometry. Pass a positive `scale` to resize physical lengths. Shared `Group.photo` keywords override catalog settings. Slot options win last, e.g. `study.pictures[0].options.update(clip=None, fit="contain")`.
 - For manual construction, `composition_recall` still exposes `read_catalog`, `catalog_regions`, `catalog_clips` and `catalog_picture_styles`. The latter returns all supported picture settings when called without `techniques`. Page-wide `treatments` can include separate decorations, type and gradients outside the picture controls.
 
@@ -1414,21 +1417,20 @@ output, pass `--no-animations` to the checker and exporter and skip standalone
 animation validation. The selected sidecar must still be readable JSON with
 valid `auto_advance` timings.
 
-When LibreOffice (`soffice`/`libreoffice`) is available, render the in-place
-preview bundle (`draft.pdf`, `draft.odp`, `contact_sheet.png`, `png/slide-*.png`)
-for the current draft.
+Render the current draft in place with an available [preview backend](#pptx_previewpy).
+Add `--odp` only for an Impress motion check.
 
 ```bash
-uvx ppt-master pptx-preview <project_path>/validation/preview/draft.pptx --odp --json
+uvx ppt-master pptx-preview <project_path>/validation/preview/draft.pptx [--odp] --json
 ```
 
-Verify the staged draft and write the atomic receipt (omit `--pdf` and `--odp`
-if LibreOffice is unavailable):
+Verify the staged draft and write the atomic receipt. Supply only files
+returned by this preview. With no renderer, omit both render inputs.
 
 ```bash
 uvx ppt-master pptx-delivery-check <project_path>/validation/preview/draft.pptx \
-  --pdf <project_path>/validation/preview/draft.pdf \
-  --odp <project_path>/validation/preview/draft.odp \
+  [--pdf <project_path>/validation/preview/draft.pdf --pdf-page-scope visible] \
+  [--odp <project_path>/validation/preview/draft.odp] \
   --receipt-out <project_path>/validation/preview/delivery_receipt.json --json
 ```
 
@@ -1649,7 +1651,7 @@ Behavior:
     or offline cache misses degrade with a non-blocking warning. `--draft` and
     `--publish-draft` bind both `--font-embed` and the embedded-font fingerprint,
     and `pptx_delivery_check.py` validates EOT headers, relationships, and XML order.
-  - Preview mounting: `pptx_preview.py` and `visual_review.py` mount the external
+  - LibreOffice previews and `visual_review.py` mount the external
     cache via a temporary `FONTCONFIG_FILE` overlay (mapping standalone `Medium`
     families back to variable faces); `svg_editor/server.py` serves verified cached
     OFL files read-only at `/fonts/<filename>` for browser preview without modifying
@@ -1829,7 +1831,11 @@ the audit or if the target collides with an input or symlink).
   topology, and normalized cell text. Records `source_report_sha256` in
   `--receipt-out` when provided.
 - Optional `--pdf` checks an existing render for page count, U+FFFD, words
-  more than 3 pt outside a page and missing extractable slide text. It compares
+  more than 3 pt outside a page and missing extractable slide text.
+  `--pdf-page-scope visible` excludes hidden slides. Use `all` only for an existing
+  full-deck render. The default `auto` accepts either exact count. Any other
+  count blocks delivery. Findings retain the PDF `page` and mapped `slide_index`.
+  The audit compares
   static runs in slide order after Unicode normalization, ignoring whitespace,
   symbols and chart internals. A single Han character wrapped onto its own
   line in a rendered native run can trigger a `pdf_cjk_orphan_wrap` advisory.
@@ -1848,27 +1854,48 @@ the audit or if the target collides with an input or symlink).
 
 ## `pptx_preview.py`
 
-Render a finished `.pptx` into a review bundle using an isolated temporary
-LibreOffice profile (`-env:UserInstallation=...`, safe under concurrent runs).
+Render a finished `.pptx` into a PDF, numbered PNGs and a contact sheet.
 
 ```bash
-uvx ppt-master pptx-preview deck.pptx [--out-dir review] [--odp] [--dpi 150] [--office-diff [REF_DIR]] [--json]
+uvx ppt-master pptx-preview deck.pptx [--backend {auto,libreoffice,powerpoint}] \
+  [--out-dir review] [--odp [PATH]] [--dpi 150] [--no-pdf-toc] [--office-diff [REF_DIR]] [--json]
 ```
 
-- Converts to PDF (adding per-slide TOC bookmarks from PPTX slide titles when
-  PyMuPDF is installed; pass `--no-pdf-toc` to skip), numbered slide PNGs via
-  `pdftoppm` with PyMuPDF fallback, and a framed contact sheet
-  (`contact_sheet.png` or `--contact-sheet PATH`). When given
+- `auto` prefers LibreOffice with an isolated profile. Only if LibreOffice is
+  absent can it use registered desktop PowerPoint via Windows PowerShell COM.
+  Explicit choices never switch backends. Standalone rendering exits 1 if
+  unavailable or unsuccessful. Runtime failures with `--json` include `error_code`,
+  `stage` and `error`. No macOS desktop automation is attempted.
+- Use trusted, local presentations on an idle interactive Windows desktop.
+  PowerPoint opens the original read-only with macros disabled. Linked content
+  must be embedded first. Existing sessions are busy. The worker tries
+  `ExportAsFixedFormat` and retries with `SaveAs` only for dispatch binding errors.
+  A timeout (`--timeout`, default 180 seconds) stops only the worker. Check
+  for a remaining Office session or dialog before retrying.
+- `preflight.py --require pptx-preview` checks installation and rasterization
+  prerequisites without starting Office. Use `powerpoint-preview`, `pdf-audit`
+  or `impress-odp` to require those specific capabilities. Activation and
+  desktop access remain unverified until export.
+- `pdftoppm` or PyMuPDF rasterizes PDF pages. PyMuPDF preserves valid native
+  PowerPoint bookmarks and otherwise adds slide titles. `--no-pdf-toc` leaves
+  the outline untouched. Protected PowerPoint exports stop before rasterization.
+  The JSON receipt records `backend`, `renderer`, `rasterizer`, `page_scope`
+  (`visible`), `pdf_slide_indices` (one-based PPTX positions in PDF order), and paths.
+  PNG names and contact sheet badges retain original slide numbers across gaps.
+- The contact sheet defaults to `contact_sheet.png` (override with `--contact-sheet PATH`). When given
   `validation/preview/draft.pptx` without `--out-dir`, outputs default in place
   to `validation/preview/` (instead of `draft_preview/`). When slide count
   shrinks between polish passes, stale numbered `png/slide-*.png` files are
   pruned automatically after rendering succeeds.
-- Optional `--odp [PATH]` also exports an Impress `.odp` for
-  `pptx_delivery_check.py --odp`. `--json` prints compact paths and counts.
+- `--odp [PATH]` requires LibreOffice Impress even in automatic mode.
+  Combining it with `--backend powerpoint` is a usage error (exit 2).
+  Only pass an Impress round trip to `pptx_delivery_check.py --odp`.
 - Optional `--office-diff [REF_DIR]` runs `powerpoint_diff.py` against `REF_DIR`
   (or project `.preview/` / current LibreOffice `png/` when omitted) using
   desktop PowerPoint on Windows to produce advisory difference heatmaps in
-  `<out-dir>/office_diff/`. On non-Windows hosts or when desktop PowerPoint is
+  `<out-dir>/office_diff/`. A PowerPoint preview reuses this run's PNGs and
+  reports `skipped_no_independent_reference` if no separate baseline exists.
+  On non-Windows hosts or when desktop PowerPoint is
   absent, it records `office_diff.status: "skipped_no_powerpoint"` without
   failing the preview. Standalone `uvx ppt-master powerpoint-diff <pptx>
   --reference-dir <dir> [--actual-dir <dir>] [--out-dir <dir>] [--json]` also
@@ -2201,6 +2228,23 @@ It validates those paths dynamically against the locked registry and does not
 require an import-style carrier, preview wrapper, fingerprint, or a separate
 source-payload opt-in marker. Exact syntax remains owned by the linked
 standards rather than this pipeline overview.
+
+### Study provenance
+
+`svg_slide.py` writes `data-pptx-studies` on the root `<svg>` after successful
+`study.photos()`, `study.photo()`, `study.cycle()` or a nonempty `study.clip()`.
+Lookup alone and failed placements add nothing. For hand-copied `--page` clips,
+use the same attribute, e.g. `data-pptx-studies="studio:145,C077"`.
+List distinct handles in first-use order, separated by commas. Use `study_id`
+when present or `<catalog_stem>:<page>` without directories or the
+`.regions.json` / `.json` suffix. Escape literal `%` and `,` as `%25` and `%2C`.
+
+The checker trims entries and drops blanks and duplicates in
+`files[].info.carrier_receipt.studies`. The deck's `carrier_receipt.studies`
+reports `pages` (also `pages_with.studies`) and ordered unique `handles`.
+`[CARRIERS]` shows the page count and a handle sample.
+[`quick-verify`](./project.md#verify-a-quick-or-guided-mode-draft) adds recall
+preview counts. These observations impose no quotas or warnings.
 
 ### Framing telemetry
 

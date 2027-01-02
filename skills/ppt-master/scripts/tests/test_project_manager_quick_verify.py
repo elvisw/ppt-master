@@ -32,8 +32,8 @@ _SCRIPTS = Path(__file__).resolve().parents[1]
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
-import pptx_preview  # noqa: E402
 import project_manager  # noqa: E402
+from pptx_delivery import renderers  # noqa: E402
 from project_management.compile_lock import compile_lock  # noqa: E402
 from project_management.image_policy import quick_image_task_errors  # noqa: E402
 from project_management.quick_verify import _compact_typography  # noqa: E402
@@ -190,7 +190,7 @@ class QuickVerifyTests(unittest.TestCase):
     def test_real_check_notes_motion_and_publish_without_libreoffice(self) -> None:
         for name in ("draft.pdf", "draft.odp", "contact_sheet.png"):
             (self.preview / name).write_bytes(b"stale")
-        with patch.object(pptx_preview, "_find_soffice", return_value=None):
+        with patch.object(renderers, "probe_preview_capabilities", return_value=renderers.PreviewCapabilities("linux")):
             result = self._json("--animation-effect", "none", "-t", "fade", "--image-sizing", "display")
         self.assertEqual(result["mode"], "quick")
         self.assertEqual(result["svg_final"], "skipped")
@@ -207,7 +207,8 @@ class QuickVerifyTests(unittest.TestCase):
         })
         self.assertEqual(result["notes"], {"status": "split", "pages": 1})
         self.assertEqual(result["animations"], "passed")
-        self.assertEqual(result["preview_status"], "skipped_no_libreoffice")
+        self.assertEqual(result["preview_status"], "skipped_no_renderer")
+        self.assertIn("Install LibreOffice", result["preview_reason"])
         self.assertIsNone(result["contact_sheet"])
         receipt = json.loads(self.receipt.read_text(encoding="utf-8"))
         self.assertFalse(receipt["pdf_checked"])
@@ -440,7 +441,7 @@ class QuickVerifyTests(unittest.TestCase):
         report = verify_charts(self.slide, 1.0)
         self.assertFalse(report["ok"])
         self.assertIn("data_visual_svg.py expand", report["results"][0]["error"])
-        with patch.object(pptx_preview, "_find_soffice", side_effect=AssertionError("unexpected probe")):
+        with patch.object(renderers, "probe_preview_capabilities", side_effect=AssertionError("unexpected probe")):
             result = self._json("--skip-preview", "--native-charts-and-tables", "--no-notes", "--no-animations")
         self.assertEqual(result["expanded"], ["data_visual_svg"])
         self.assertEqual(result["checker"]["carriers"]["chart"], 1)
@@ -547,6 +548,8 @@ class QuickVerifyTests(unittest.TestCase):
             }
             (self.preview / "draft.report.json").write_text(json.dumps(report), encoding="utf-8")
         elif script == "pptx_preview":
+            data = {"status": "passed", "backend": argv[argv.index("--backend") + 1],
+                    "page_scope": "visible", "rasterizer": "pdftoppm"}
             for key, name in (("contact_sheet", "contact_sheet.png"), ("odp", "draft.odp"), ("pdf", "draft.pdf")):
                 if key == "odp" and "--odp" not in argv:
                     continue
@@ -558,6 +561,7 @@ class QuickVerifyTests(unittest.TestCase):
             data = {
                 "status": "failed" if failed else "passed-with-advisories",
                 "blocking_count": int(failed), "warning_count": 1,
+                "pdf_checked": "--pdf" in argv, "odp_checked": "--odp" in argv,
                 "issues": [{"severity": "error", "code": "slide_error", "message": "broken slide"}] if failed else [],
             }
             self.receipt.write_text(json.dumps(data), encoding="utf-8")
@@ -581,7 +585,7 @@ class QuickVerifyTests(unittest.TestCase):
             '<image data-pptx-camera="perspectiveLeft"/>'
             '<g data-pptx-mermaid="1" data-pptx-preset="x" data-pptx-component="y"/></svg>', encoding="utf-8",
         )
-        with patch.object(pptx_preview, "_find_soffice", return_value="soffice"), \
+        with patch.object(renderers, "find_soffice", return_value="soffice"), \
                 patch("subprocess.run", side_effect=self._simulate) as child:
             result = self._json("-a", "auto", "--transition", "push", "--reflow-text",
                                 "--image-sizing", "display", "--native-charts-and-tables")
@@ -598,9 +602,10 @@ class QuickVerifyTests(unittest.TestCase):
         self.assertEqual(motion, ["validate", project])
         self.assertEqual(draft, [project, "--quick-generate", "--draft", "--native-charts-and-tables",
                                  "--reflow-text", "-a", "auto", "-t", "push", "--image-sizing", "display"])
-        self.assertEqual(preview, [str(self.draft), "--odp", "--json"])
+        self.assertEqual(preview, [str(self.draft), "--backend", "libreoffice", "--odp", "--json"])
         self.assertEqual(delivery, [str(self.draft), "--receipt-out", str(self.receipt), "--json",
                                     "--source-report", str(self.preview / "draft.report.json"),
+                                    "--pdf-page-scope", "visible",
                                     "--pdf", str(self.preview / "draft.pdf"),
                                     "--odp", str(self.preview / "draft.odp")])
         self.assertEqual(result["checker"]["warnings"], 2)
@@ -609,7 +614,10 @@ class QuickVerifyTests(unittest.TestCase):
                          ["quality_introduced_warnings", "generic_only_font_stacks"])
         self.assertEqual(result["contact_sheet"], str(self.preview / "contact_sheet.png"))
         self.assertEqual(result["unpreviewed_effects"]["pages"], {"camera": [1]})
-        self.assertEqual(result["delivery"], {"status": "passed-with-advisories", "blockers": 0, "warnings": 1})
+        self.assertEqual(result["delivery"], {
+            "status": "passed-with-advisories", "blockers": 0, "warnings": 1, "pdf_checked": True, "odp_checked": True,
+        })
+        self.assertEqual(result["odp_status"], "checked")
 
     def test_compact_warning_preserves_advisory_page_count_when_files_are_trimmed(self) -> None:
         from project_management.quick_verify import _compact_warnings
@@ -628,7 +636,7 @@ class QuickVerifyTests(unittest.TestCase):
             (("-a", "none", "-t", "none"), False), (("-t", "none", "-a", "auto"), True),
         ):
             self.failure = None
-            with self.subTest(flags=flags), patch.object(pptx_preview, "_find_soffice", return_value="soffice"), \
+            with self.subTest(flags=flags), patch.object(renderers, "find_soffice", return_value="soffice"), \
                     patch("subprocess.run", side_effect=self._simulate) as child:
                 self._json(*flags)
                 calls = {Path(c.args[0][1]).stem: c.args[0] for c in child.call_args_list}
@@ -638,7 +646,7 @@ class QuickVerifyTests(unittest.TestCase):
                 self.assertFalse(self.draft.with_suffix(".odp").exists())
                 self.assertTrue(self.draft.with_suffix(".pdf").is_file())
         self.failure = "pptx_delivery_check"
-        with patch.object(pptx_preview, "_find_soffice", return_value="soffice"), \
+        with patch.object(renderers, "find_soffice", return_value="soffice"), \
                 patch("subprocess.run", side_effect=self._simulate):
             self.assertEqual(self._json(expected=1)["failed_step"], "delivery")
         self.assertFalse(self.draft.with_suffix(".odp").exists())
@@ -659,11 +667,62 @@ class QuickVerifyTests(unittest.TestCase):
                                              "--odp", str(self.preview / "draft.odp")])
             return result
 
-        with patch.object(pptx_preview, "_find_soffice", return_value="soffice"), \
+        with patch.object(renderers, "find_soffice", return_value="soffice"), \
                 patch("subprocess.run", side_effect=simulate):
             result = self._json()
             self.assertEqual({key: result[key] for key in fields}, fields)
             self.assertIn(f"Slides [1]: {note}", self._cli())
+
+    def test_windows_preview_still_checks_native_motion_without_impress_or_stale_odp(self) -> None:
+        self.failure = None
+        self.slide.write_text('<svg><image data-pptx-camera="perspectiveLeft"/></svg>', encoding="utf-8")
+        stale = self.draft.with_suffix(".odp")
+        stale.write_bytes(b"previous")
+        windows = renderers.PreviewCapabilities("win32", powerpoint=True, powershell="powershell.exe", pdftoppm="pop")
+
+        def simulate(argv, **kwargs):
+            result = self._simulate(argv, **kwargs)
+            script = Path(argv[1]).stem
+            if script == "pptx_preview":
+                result.stdout = json.dumps({**json.loads(result.stdout), "chartex_slides": [1]})
+            elif script == "pptx_delivery_check":
+                result.stdout = json.dumps({**json.loads(result.stdout), "pdf_checked": False})
+            return result
+
+        for flags in ((), ("--preview-backend", "powerpoint")):
+            with (
+                self.subTest(flags=flags),
+                patch.object(renderers, "probe_preview_capabilities", return_value=windows),
+                patch("subprocess.run", side_effect=simulate) as child,
+            ):
+                result = self._json(*flags)
+                calls = {Path(c.args[0][1]).stem: c.args[0] for c in child.call_args_list}
+                self.assertIn("animation_config", calls)
+                self.assertEqual(result["animations"], "passed")
+                self.assertEqual(calls["pptx_preview"][3:], ["--backend", "powerpoint", "--json"])
+                self.assertNotIn("--odp", calls["pptx_delivery_check"])
+                self.assertIn("--pdf", calls["pptx_delivery_check"])
+                self.assertEqual(result["preview_backend"], "powerpoint")
+                self.assertEqual(result["preview_status"], "passed")
+                self.assertEqual(result["odp_status"], "skipped_backend_unsupported")
+                self.assertFalse(result["delivery"]["odp_checked"])
+                self.assertFalse(result["delivery"]["pdf_checked"])
+                self.assertEqual(result["chartex_slides"], [1])
+                self.assertNotIn("unpreviewed_effects", result)
+                self.assertNotIn("chartex_preview_note", result)
+                self.assertEqual(stale.read_bytes(), b"previous")
+
+    def test_required_or_explicit_missing_renderer_blocks_before_delivery(self) -> None:
+        self.failure = None
+        linux = renderers.PreviewCapabilities("linux")
+        for flags in (("--require-preview",), ("--preview-backend", "powerpoint"),
+                      ("--preview-backend", "libreoffice")):
+            with self.subTest(flags=flags), patch.object(renderers, "probe_preview_capabilities", return_value=linux), \
+                    patch("subprocess.run", side_effect=self._simulate) as child:
+                result = self._json(*flags, expected=1)
+                self.assertEqual((result["failed_step"], result["preview_status"]), ("preview", "failed"))
+                self.assertIsNone(result["publish_command"])
+                self.assertEqual(Path(child.call_args.args[0][1]).stem, "svg_to_pptx")
 
     def test_long_chartex_receipt_preserves_review_note_and_publish_command(self) -> None:
         from project_management.quick_verify import _json_receipt
@@ -685,7 +744,7 @@ class QuickVerifyTests(unittest.TestCase):
         self.slide.write_text('<svg><g data-pptx-preset="x"/></svg>', encoding="utf-8")
         for index, (step, script) in enumerate(_STEPS.items(), 1):
             self.failure = script
-            with self.subTest(step=step), patch.object(pptx_preview, "_find_soffice", return_value="soffice"), \
+            with self.subTest(step=step), patch.object(renderers, "find_soffice", return_value="soffice"), \
                     patch("subprocess.run", side_effect=self._simulate) as child:
                 result = self._json(expected=1)
                 self.assertEqual(result["failed_step"], step)
@@ -1223,6 +1282,117 @@ class QuickVerifyTests(unittest.TestCase):
         self.assertEqual(summary["checker"]["warning_diagnostics"], 1)
         self.assertTrue(summary.get("truncated"))
         self.assertTrue(summary["checker"]["warning_summary"][0]["sample"].endswith("…"))
+
+    def test_recall_previews_without_studies_are_only_informational(self) -> None:
+        analysis = self.project / "analysis"
+        analysis.mkdir()
+        for name in ("recall_cover.png", "SECTION_RECALL.SVG", "composition-preview.png",
+                     "image_analysis.csv", "source_profile.json", "recall.json", "photo.png"):
+            (analysis / name).touch()
+        (analysis / "recall_folder.png").mkdir()
+        summary = self._json("--skip-preview")
+        self.assertEqual(summary["studies"]["recall_previews"], 3)
+        self.assertEqual(summary["studies"]["pages"], 0)
+        self.assertEqual(summary["studies"]["handles"], [])
+        self.assertIn("content or fidelity", summary["studies"]["advisory"])
+        self.assertEqual(summary["checker"]["warnings"], 0)
+        self.assertEqual(summary["checker"]["errors"], 0)
+        self.assertEqual(summary["delivery"]["blockers"], 0)
+        with patch("project_management.quick_verify._verify", return_value=summary):
+            text = self._cli("--skip-preview")
+        self.assertIn("[STUDIES] pages=0 recall_previews=3", text)
+        self.assertIn(summary["studies"]["advisory"], text)
+
+    def test_study_receipt_tracks_root_handles_without_draft_warnings(self) -> None:
+        analysis = self.project / "analysis"
+        analysis.mkdir()
+        (analysis / "recall_toc.svg").touch()
+        self.slide.write_text(
+            _SVG.replace("<svg ", '<svg data-pptx-studies="studio:145,C077,studio:145" '), encoding="utf-8",
+        )
+        summary = self._json("--skip-preview")
+        self.assertEqual(summary["studies"], {"pages": 1, "handles": ["studio:145", "C077"], "recall_previews": 1})
+        self.assertEqual(summary["checker"]["warnings"], 0)
+        self.assertEqual(summary["checker"]["errors"], 0)
+        self.assertEqual(summary["postflight"]["warnings"], [])
+        self.assertEqual(summary["delivery"]["blockers"], 0)
+        with patch("project_management.quick_verify._verify", return_value=summary):
+            self.assertIn("[STUDIES] pages=1 recall_previews=1 handles=studio:145, C077", self._cli("--skip-preview"))
+
+    def test_study_samples_yield_to_diagnostics_and_delivery_under_utf8_budget(self) -> None:
+        from project_management.quick_verify import _json_receipt
+
+        handles = [f"研究資料:{i}" for i in range(500)]
+        for studies in ({"pages": 10, "handles": handles}, {"pages": 0, "handles": [], "advisory": "提" * 900}):
+            summary = {
+                "status": "passed", "publish_command": "--publish-draft", "studies": dict(studies, recall_previews=4),
+                "checker": {"warning_summary": [{"rule": "layout", "files": ["01.svg", "02.svg"]}]},
+                "delivery": {"fonts": {"sample": "missing glyphs"}},
+            }
+            raw = _json_receipt(summary)
+            self.assertLess(len(raw.encode("utf-8")) + 1, 2400)
+            result = json.loads(raw)
+            self.assertTrue(result["truncated"])
+            self.assertEqual(result["studies"]["pages"], studies["pages"])
+            self.assertEqual(result["studies"]["recall_previews"], 4)
+            self.assertNotIn("advisory", result["studies"])
+            kept = result["studies"]["handles"]
+            self.assertLess(len(kept), len(handles))
+            self.assertEqual(kept, handles[:len(kept)])
+            self.assertEqual(result["checker"]["warning_summary"][0]["files"], ["01.svg", "02.svg"])
+            self.assertEqual(result["delivery"]["fonts"]["sample"], "missing glyphs")
+            self.assertEqual(result["publish_command"], "--publish-draft")
+
+    def test_compact_study_handles_survive_optional_framing_trim(self) -> None:
+        from project_management.quick_verify import _json_receipt
+
+        handles = ["C116", "C018", "studio:145", "B449"]
+        summary = {
+            "status": "passed",
+            "publish_command": "python3 skills/ppt-master/scripts/svg_to_pptx.py projects/demo --publish-draft",
+            "draft_pptx": "/root/ppt-master/projects/demo/exports/demo_draft.pptx",
+            "contact_sheet": "/root/ppt-master/projects/demo/validation/preview/contact_sheet.png",
+            "studies": {"pages": 4, "handles": list(handles), "recall_previews": 7},
+            "checker": {
+                "passed": 15,
+                "total": 15,
+                "errors": 0,
+                "warnings": 0,
+                "framing": {
+                    "content_panels": 12,
+                    "stroked_panels": 2,
+                    "stroked_per_slide": 0.13,
+                    "enclosed_text_pct": 18.9,
+                    "shared_rules": 71,
+                    "edge_bleed_photos": 3,
+                    "content_pages": 13,
+                    "shared_top_header_pages": 12,
+                    "non_rect_visual_pages": 4,
+                    "repeated_panel_pages": [f"{i:02d}_slide.svg" for i in range(1, 7)],
+                },
+                "typography": {
+                    "p10_pt": 11.2,
+                    "p50_pt": 13.5,
+                    "p90_pt": 24.0,
+                    "by_category": {"body": {"p50_pt": 13.5, "count": 120}, "title": {"p50_pt": 24.0, "count": 15}},
+                },
+                "carriers": {"text_elements": 340, "image_placements": 5, "icons": 24, "chart": 3, "table": 4},
+            },
+            "native_objects": {
+                "declared": {"charts": 3, "tables": 4},
+                "activated": True,
+                "exported": {"charts": 3, "tables": 4, "workbooks": 3},
+                "advisory": "x" * 1600,
+            },
+            "delivery": {"status": "passed", "blockers": 0, "warnings": 0, "pdf_checked": True, "odp_checked": True},
+        }
+        raw = _json_receipt(summary)
+        self.assertLess(len(raw.encode("utf-8")) + 1, 2400)
+        result = json.loads(raw)
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["studies"]["pages"], 4)
+        self.assertEqual(result["studies"]["handles"], handles[:3])
+        self.assertNotIn("advisory", result["native_objects"])
 
     def test_check_surfaces_compact_framing_telemetry_when_present(self) -> None:
         from project_management.quick_verify import _check

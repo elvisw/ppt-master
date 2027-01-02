@@ -22,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
@@ -139,6 +138,39 @@ class FontPreviewTests(unittest.TestCase):
         self.assertNotIn("@font-face", saved)
         self.assertNotIn("/fonts/", saved)
 
+    def test_legacy_font_names_are_quoted_only_in_preview_responses(self) -> None:
+        original = (
+            '<svg xmlns="http://www.w3.org/2000/svg" font-family="Source Serif 4, Noto Serif SC">'
+            '<g style="fill:red; font-family: Hawaii 5-0, serif; font-size:20">'
+            '<text id="t" font-family="Inter, Noto Sans SC">A'
+            """<tspan font-family="'Source Serif 4', 'LXGW WenKai'">B</tspan>"""
+            '</text></g></svg>'
+        )
+        self.slide.write_text(original, encoding="utf-8")
+        client = self._client()
+        url = "/api/slide/01.svg"
+        slide = client.get(url).get_json()
+        self.assertEqual(client.get(url).get_json()["content"], slide["content"])
+        root = ET.fromstring(slide["content"])
+        self.assertEqual(root.get("font-family"), "'Source Serif 4', Noto Serif SC")
+        self.assertEqual(root[0].get("style"), "fill:red; font-family: 'Hawaii 5-0', serif; font-size:20")
+        self.assertEqual(root[0][0].get("font-family"), "Inter, Noto Sans SC")
+        self.assertEqual(root[0][0][0].get("font-family"), "'Source Serif 4', 'LXGW WenKai'")
+        self.assertEqual(self.slide.read_text(encoding="utf-8"), original)
+
+        response = client.post(url + "/edit", json={
+            "source_digest": slide["source_digest"], "element_id": "t",
+            "attrs": {"font-family": "Source Serif 4, LXGW WenKai"},
+        })
+        self.assertEqual(response.status_code, 200)
+        staged = ET.fromstring(client.get(url).get_json()["content"])
+        self.assertEqual(staged[0][0].get("font-family"), "'Source Serif 4', LXGW WenKai")
+        self.assertEqual(client.post("/api/save-all").get_json()["files_modified"], ["01.svg"])
+        saved = ET.parse(self.slide).getroot()
+        self.assertEqual(saved.get("font-family"), "Source Serif 4, Noto Serif SC")
+        self.assertEqual(saved[0].get("style"), ET.fromstring(original)[0].get("style"))
+        self.assertEqual(saved[0][0].get("font-family"), "Source Serif 4, LXGW WenKai")
+
     def test_inline_styles_use_the_cached_italic_source_only_for_italic_runs(self) -> None:
         svg = (
             '<svg><text font-family="Inter">A<tspan font-style="italic">B</tspan></text>'
@@ -160,10 +192,13 @@ class FontPreviewTests(unittest.TestCase):
         return overlay
 
     def test_office_and_poppler_share_one_temporary_overlay(self) -> None:
+        from pptx import Presentation
+
         self.path.write_bytes(self.data)
         deck = self.root / "deck.pptx"
-        with zipfile.ZipFile(deck, "w"):
-            pass
+        presentation = Presentation()
+        presentation.slides.add_slide(presentation.slide_layouts[6])
+        presentation.save(deck)
         overlays = []
 
         def run(command, *, env, **kwargs):
